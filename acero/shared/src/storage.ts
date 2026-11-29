@@ -242,6 +242,7 @@ export interface CartelFormState {
   cantColumnas?: number;
   vueloLateral?: number;
   tipoPuntal?: number;
+  fundacion?: object;
 }
 
 export function saveLastCartelFormState(state: CartelFormState): void {

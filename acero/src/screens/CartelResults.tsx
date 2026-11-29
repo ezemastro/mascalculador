@@ -7,6 +7,7 @@ import { saveBeam, updateSave } from "../lib/storage";
 import { calculateCartel } from "../lib/cartel-calc";
 import type { AngleVerification, GlobalColumnCheck } from "../lib/cartel-calc";
 import type { CartelState } from "./CartelForm";
+import FundacionResults from "../components/FundacionResults";
 
 /** Sección de resultado con título. */
 function Section({
@@ -189,6 +190,7 @@ export default function CartelResults() {
     vueloLateral: state.vueloLateral,
     KGlobal: state.KGlobal,
     tipoPuntal: state.tipoPuntal,
+    fundacion: state.fundacion,
   };
 
   async function handleSaveFromResults() {
@@ -649,7 +651,10 @@ export default function CartelResults() {
         </Section>
       )}
 
-      {/* 8 · Cuentas completas */}
+      {/* 8 · Fundación */}
+      <FundacionResults state={state} result={result} />
+
+      {/* 9 · Cuentas completas */}
       <details className="bg-surface rounded-xl border border-border p-5">
         <summary className="cursor-pointer text-sm font-semibold text-text-muted uppercase tracking-wider">
           Ver cuentas completas
