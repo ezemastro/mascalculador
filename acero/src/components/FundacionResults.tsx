@@ -1,9 +1,6 @@
-import type { CartelResult } from "../lib/cartel-calc";
 import {
   KN_POR_T,
-  calcFundacionesCartel,
   stepsPesos,
-  type CartelGeomState,
   type EstadoMetodo,
   type FundacionResult,
   type MetodoResult,
@@ -112,8 +109,8 @@ function FundacionBlock({ r }: { r: FundacionResult }) {
         <Dato label="N total fondo" t={r.pesos.Nt} />
       </div>
       <p className="text-xs text-text-muted">
-        Bloque {f.A} × {f.B} × {f.H} m (A en dirección del viento) · σ adm
-        accidental = {r.sigmaAdmAcc.toFixed(2)} kg/cm²
+        Bloque {f.A} × {f.B} × {f.H} m (A en dirección de V) · σ adm accidental
+        = {r.sigmaAdmAcc.toFixed(2)} kg/cm²
       </p>
       {r.aviso && <p className="text-sm text-danger">{r.aviso}</p>}
       {r.arrancamiento && <MetodoCard m={r.arrancamiento} />}
@@ -163,27 +160,22 @@ function Dato({
   );
 }
 
-/** Sección de resultados "Fundación" para la pantalla de Carteles. */
+/** Resultados del módulo Fundaciones: una tarjeta por base. */
 export default function FundacionResults({
-  state,
-  result,
+  results,
 }: {
-  state: CartelGeomState;
-  result: CartelResult;
+  results: FundacionResult[];
 }) {
-  const items = calcFundacionesCartel(state, result);
   return (
-    <section className="bg-surface rounded-xl border border-border p-5">
-      <div className="mb-4">
-        <h2 className="text-sm font-semibold text-text-muted uppercase tracking-wider">
-          Fundación — muerto de hormigón (cargas de servicio)
-        </h2>
-      </div>
-      <div className="flex flex-col gap-6">
-        {items.map((r) => (
-          <FundacionBlock key={r.cargas.id} r={r} />
-        ))}
-      </div>
-    </section>
+    <div className="flex flex-col gap-6">
+      {results.map((r) => (
+        <section
+          key={r.cargas.id}
+          className="bg-surface rounded-xl border border-border p-5"
+        >
+          <FundacionBlock r={r} />
+        </section>
+      ))}
+    </div>
   );
 }

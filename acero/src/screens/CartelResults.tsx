@@ -7,7 +7,9 @@ import { saveBeam, updateSave } from "../lib/storage";
 import { calculateCartel } from "../lib/cartel-calc";
 import type { AngleVerification, GlobalColumnCheck } from "../lib/cartel-calc";
 import type { CartelState } from "./CartelForm";
-import FundacionResults from "../components/FundacionResults";
+import { basesDesdeCartel, normalizarFundaciones } from "../lib/fundacion-calc";
+import { loadLastFundacionesForm } from "../lib/storage";
+import type { FundacionesNavState } from "./FundacionesForm";
 
 /** Sección de resultado con título. */
 function Section({
@@ -190,7 +192,6 @@ export default function CartelResults() {
     vueloLateral: state.vueloLateral,
     KGlobal: state.KGlobal,
     tipoPuntal: state.tipoPuntal,
-    fundacion: state.fundacion,
   };
 
   async function handleSaveFromResults() {
@@ -210,6 +211,18 @@ export default function CartelResults() {
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Error al guardar");
     }
+  }
+
+  function abrirFundaciones() {
+    if (!state) return;
+    // Suelo: el último usado en Fundaciones. Bases y cargas: las del cartel.
+    const previo = normalizarFundaciones(loadLastFundacionesForm());
+    const s: FundacionesNavState = {
+      params: previo.params,
+      bases: basesDesdeCartel(state, result),
+      origen: `Cargas del cartel${savedName ? ` "${savedName}"` : ""} (${state.anchoCartel} × ${state.altoCartel} m, V = ${state.velocidadViento} m/s)`,
+    };
+    navigate("/fundaciones", { state: s });
   }
 
   const isLattice = state.tipoColumna !== 1;
@@ -651,8 +664,25 @@ export default function CartelResults() {
         </Section>
       )}
 
-      {/* 8 · Fundación */}
-      <FundacionResults state={state} result={result} />
+      {/* 8 · Fundaciones: se dimensionan en su propio módulo */}
+      <section className="bg-surface rounded-xl border border-border p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-text-muted uppercase tracking-wider">
+            Fundaciones
+          </h2>
+          <p className="text-xs text-text-muted mt-1">
+            Abre el módulo Fundaciones con las cargas de servicio de este cartel
+            {state.tienePuntal ? " (base de la columna y base del puntal)" : ""}
+            .
+          </p>
+        </div>
+        <button
+          onClick={abrirFundaciones}
+          className="text-sm bg-primary text-white hover:bg-primary-hover px-4 py-1.5 rounded-lg"
+        >
+          Dimensionado de fundaciones →
+        </button>
+      </section>
 
       {/* 9 · Cuentas completas */}
       <details className="bg-surface rounded-xl border border-border p-5">

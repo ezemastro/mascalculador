@@ -1,12 +1,12 @@
 // ===========================================================================
-// Fundaciones de carteles — muertos de hormigón simple (monobloque)
+// Fundaciones — muertos de hormigón simple (monobloque)
 //
 // Métodos (según planilla "Muertos de Hormigón - Todos los métodos"):
 //   1. Sulzberger                      → clásico + giro real en servicio
 //   2. Equilibrio por peso propio      → con V·H, FS vuelco y deslizamiento
 //   3. Bloque rígido clásico (UPV)     → equilibrio resuelto, con/sin despegue
 //   4. Bloque rígido simplificado      → réplica exacta de la planilla
-//   Pendiente: arrancamiento de la base del puntal.
+//   5. Arrancamiento                   → bases traccionadas (p. ej. puntal)
 //
 // Criterio de la planilla: si al menos un método aplicable verifica, la
 // fundación está OK.
@@ -25,17 +25,8 @@ export const KN_POR_T = 9.80665;
 // Datos
 // ---------------------------------------------------------------------------
 
-export interface FundacionInput {
-  /** true: N, V, M se cargan a mano; false: se toman del cálculo del cartel. */
-  cargasManual: boolean;
-  N_kN: number; // axil de servicio en el tope del bloque (↓ +)
-  V_kN: number; // corte de servicio en el tope del bloque
-  M_kNm: number; // momento de servicio al nivel del terreno
-
-  A: number; // m — lado en la dirección del viento (de la fuerza V)
-  B: number; // m — lado perpendicular
-  H: number; // m — profundidad del bloque (tope a nivel de terreno)
-
+/** Datos del suelo y del hormigón, comunes a todas las bases del cálculo. */
+export interface ParamsFundacion {
   gammaH: number; // t/m³ — peso específico del hormigón
   sigmaAdm: number; // kg/cm² — tensión admisible para cargas permanentes
   incrAcc: number; // fracción — incremento por carga accidental (0.1 = +10 %)
@@ -46,22 +37,39 @@ export interface FundacionInput {
   Cb: number; // kg/cm³ — coef. de compresibilidad del fondo
   mu: number; // coeficiente de fricción hormigón-suelo
   napa: boolean; // subpresión por napa alta
-
-  // Base del puntal (sólo con puntal)
-  AP: number; // m — lado en la dirección del viento
-  BP: number; // m — lado perpendicular
-  HP: number; // m — profundidad
   anguloArranque: number; // ° — ángulo del tronco de tierra que se levanta
 }
 
-export const DEFAULT_FUNDACION: FundacionInput = {
-  cargasManual: false,
-  N_kN: 0,
-  V_kN: 0,
-  M_kNm: 0,
-  A: 1.5,
-  B: 1.0,
-  H: 1.8,
+/** Datos efectivos de un bloque: suelo + dimensiones. */
+export interface FundacionInput extends ParamsFundacion {
+  A: number; // m — lado en la dirección de la fuerza V
+  B: number; // m — lado perpendicular
+  H: number; // m — profundidad del bloque (tope a nivel de terreno)
+}
+
+/** Una base a dimensionar: cargas de servicio + medidas del bloque. */
+export interface BaseFundacion {
+  id: string;
+  nombre: string;
+  N_kN: number; // axil de servicio en el tope (↓ + ; negativo = tracción)
+  V_kN: number; // corte de servicio en el tope
+  M_kNm: number; // momento de servicio al nivel del terreno
+  A: number;
+  B: number;
+  H: number;
+  /** De dónde salen las cargas (p. ej. desde un cartel). */
+  detalle?: string[];
+}
+
+/** Estado completo del módulo Fundaciones. */
+export interface FundacionesState {
+  params: ParamsFundacion;
+  bases: BaseFundacion[];
+  /** Texto de origen, p. ej. "Cartel: Ruta 9" (informativo). */
+  origen?: string;
+}
+
+export const DEFAULT_PARAMS: ParamsFundacion = {
   gammaH: 2.5,
   sigmaAdm: 1.5,
   incrAcc: 0.1,
@@ -72,21 +80,52 @@ export const DEFAULT_FUNDACION: FundacionInput = {
   Cb: 3.0,
   mu: 0.4,
   napa: false,
-  AP: 1.0,
-  BP: 1.0,
-  HP: 1.5,
   anguloArranque: 20,
 };
 
-/** Completa con defaults lo que falte (guardados viejos o parciales). */
-export function normalizarFundacion(f: unknown): FundacionInput {
-  const src = (f && typeof f === "object" ? f : {}) as Record<string, unknown>;
-  const out = { ...DEFAULT_FUNDACION };
-  for (const k of Object.keys(out) as (keyof FundacionInput)[]) {
-    const v = src[k];
-    if (typeof v === typeof out[k]) (out as Record<string, unknown>)[k] = v;
+/** Medidas por defecto: bloque de columna y bloque de puntal. */
+export const DIM_COLUMNA = { A: 1.5, B: 1.0, H: 1.8 };
+export const DIM_PUNTAL = { A: 1.0, B: 1.0, H: 1.5 };
+
+export function nuevaBase(n: number): BaseFundacion {
+  return {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    nombre: `Base ${n}`,
+    N_kN: 20,
+    V_kN: 15,
+    M_kNm: 60,
+    ...DIM_COLUMNA,
+  };
+}
+
+function rellenar<T extends object>(def: T, src: unknown): T {
+  const o = (src && typeof src === "object" ? src : {}) as Record<
+    string,
+    unknown
+  >;
+  const out = { ...def };
+  for (const k of Object.keys(out) as (keyof T)[]) {
+    const v = o[k as string];
+    if (typeof v === typeof out[k])
+      (out as Record<string, unknown>)[k as string] = v;
   }
   return out;
+}
+
+/** Completa con defaults lo que falte (guardados viejos o parciales). */
+export function normalizarFundaciones(s: unknown): FundacionesState {
+  const o = (s && typeof s === "object" ? s : {}) as Record<string, unknown>;
+  const bases = Array.isArray(o.bases)
+    ? o.bases.map((b, i) => {
+        const d = rellenar({ ...nuevaBase(i + 1), detalle: [] as string[] }, b);
+        return d.detalle.length ? d : { ...d, detalle: undefined };
+      })
+    : [];
+  return {
+    params: rellenar(DEFAULT_PARAMS, o.params),
+    bases: bases.length ? bases : [nuevaBase(1)],
+    origen: typeof o.origen === "string" ? o.origen : undefined,
+  };
 }
 
 /** Valores orientativos de C a 2 m de profundidad (kg/cm³). */
@@ -104,7 +143,7 @@ export const SUELOS_C: { nombre: string; min: number; max: number }[] = [
 // ---------------------------------------------------------------------------
 
 export interface CargasFundacion {
-  id: "unica" | "A" | "B";
+  id: string;
   nombre: string;
   N_kN: number; // ↓ + ; negativo = arrancamiento
   V_kN: number;
@@ -987,40 +1026,44 @@ export function calcFundacion(
 }
 
 // ---------------------------------------------------------------------------
-// Cartel completo: una o dos fundaciones según haya puntal
+// Módulo Fundaciones: todas las bases con los mismos datos de suelo
 // ---------------------------------------------------------------------------
 
-export interface CartelGeomState {
-  despegue: number;
-  altoCartel: number;
-  sepColumnas: number;
-  tienePuntal: boolean;
-  hPuntal: number;
-  dPuntal: number;
-  fundacion?: FundacionInput;
+export function inputDeBase(
+  p: ParamsFundacion,
+  b: BaseFundacion,
+): FundacionInput {
+  return { ...p, A: b.A, B: b.B, H: b.H };
 }
 
-/** Cargas y resultados de cada fundación del cartel. */
-export function calcFundacionesCartel(
-  state: CartelGeomState,
-  result: CartelResult,
-): FundacionResult[] {
-  const f = normalizarFundacion(state.fundacion);
-  const cargas: CargasFundacion[] = f.cargasManual
-    ? [
-        {
-          id: "unica",
-          nombre: "Fundación (cargas manuales)",
-          N_kN: f.N_kN,
-          V_kN: f.V_kN,
-          M_kNm: f.M_kNm,
-          detalle: ["Solicitaciones de servicio cargadas a mano."],
-        },
-      ]
-    : cargasDesdeCartel(state, result);
-  return cargas.map((c) =>
-    calcFundacion(c.id === "B" ? { ...f, A: f.AP, B: f.BP, H: f.HP } : f, c),
+export function calcFundaciones(s: FundacionesState): FundacionResult[] {
+  return s.bases.map((b) =>
+    calcFundacion(inputDeBase(s.params, b), {
+      id: b.id,
+      nombre: b.nombre,
+      N_kN: b.N_kN,
+      V_kN: b.V_kN,
+      M_kNm: b.M_kNm,
+      detalle: b.detalle ?? ["Solicitaciones de servicio cargadas a mano."],
+    }),
   );
+}
+
+/** Bases (con cargas de servicio) que resultan de un cartel, para abrir el
+ *  módulo Fundaciones desde Carteles. */
+export function basesDesdeCartel(
+  g: CartelGeom,
+  result: CartelResult,
+): BaseFundacion[] {
+  return cargasDesdeCartel(g, result).map((c) => ({
+    id: c.id,
+    nombre: c.nombre,
+    N_kN: Math.round(c.N_kN * 100) / 100,
+    V_kN: Math.round(c.V_kN * 100) / 100,
+    M_kNm: Math.round(c.M_kNm * 100) / 100,
+    ...(c.id === "B" ? DIM_PUNTAL : DIM_COLUMNA),
+    detalle: c.detalle,
+  }));
 }
 
 /** Pasos de pesos para mostrar en "cuentas completas". */

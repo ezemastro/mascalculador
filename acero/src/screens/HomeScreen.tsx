@@ -40,6 +40,14 @@ const ICONS = {
       <path d="M5 20h14" />
     </>
   ),
+  fundaciones: (
+    <>
+      <path d="M12 3v7" />
+      <path d="M3 10h18" />
+      <path d="M6 10v8h12v-8" />
+      <path d="M3 21h18" />
+    </>
+  ),
   imprimir: (
     <path d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
   ),
@@ -63,6 +71,12 @@ const CALC_MODULES: ModuleDef[] = [
     name: "Carteles",
     description: "Carteles publicitarios según CIRSOC 102",
     icon: ICONS.cartel,
+  },
+  {
+    to: "/fundaciones",
+    name: "Fundaciones (muertos de hormigón)",
+    description: "Sulzberger, peso propio, bloque rígido y arrancamiento",
+    icon: ICONS.fundaciones,
   },
 ];
 
@@ -138,6 +152,11 @@ function ImprimirCard() {
       hint: "Planillas de columnas",
     },
     { to: "/cartel-print", label: "Carteles", hint: "Planillas de carteles" },
+    {
+      to: "/fundaciones-print",
+      label: "Fundaciones",
+      hint: "Planillas de muertos de hormigón",
+    },
   ];
 
   return (
@@ -174,7 +193,7 @@ function ImprimirCard() {
               </span>
             </div>
             <p className="mt-0.5 text-xs leading-relaxed text-text-muted">
-              Planillas de vigas, columnas y carteles
+              Planillas de vigas, columnas, carteles y fundaciones
             </p>
           </div>
         </div>

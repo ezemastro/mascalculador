@@ -17,11 +17,6 @@ import {
   loadLastCartelFormState,
 } from "../lib/storage";
 import { DecimalInput } from "@mascalculador/shared";
-import FundacionInputs from "../components/FundacionInputs";
-import {
-  normalizarFundacion,
-  type FundacionInput,
-} from "../lib/fundacion-calc";
 
 export interface CartelState {
   // Geometry
@@ -54,8 +49,6 @@ export interface CartelState {
   // Front view
   cantColumnas?: number;
   vueloLateral?: number;
-  // Fundación (muerto de hormigón)
-  fundacion?: FundacionInput;
   loadedSaveId?: string | null;
   loadedSaveName?: string | null;
 }
@@ -131,10 +124,6 @@ export default function CartelForm() {
     state?.KGlobal ?? lastForm?.KGlobal ?? 1.0,
   );
 
-  const [fundacion, setFundacion] = useState<FundacionInput>(() =>
-    normalizarFundacion(state?.fundacion ?? lastForm?.fundacion),
-  );
-
   // Id del elemento cargado (null = nuevo, sin guardar). Se restaura desde
   // results al volver, para no perder la identidad del guardado.
   const [loadedSaveId, setLoadedSaveId] = useState<string | null>(
@@ -183,7 +172,6 @@ export default function CartelForm() {
       vueloLateral,
       KGlobal,
       tipoPuntal,
-      fundacion,
     });
   }, [
     anchoCartel,
@@ -210,7 +198,6 @@ export default function CartelForm() {
     cantColumnas,
     vueloLateral,
     KGlobal,
-    fundacion,
   ]);
 
   function handleSave() {
@@ -239,7 +226,6 @@ export default function CartelForm() {
       vueloLateral,
       KGlobal,
       tipoPuntal,
-      fundacion,
     };
 
     if (loadedSaveId) {
@@ -295,7 +281,6 @@ export default function CartelForm() {
     else setKGlobal(1.0);
     if (typeof d.tipoPuntal === "number") setTipoPuntal(d.tipoPuntal);
     else setTipoPuntal(1);
-    setFundacion(normalizarFundacion(d.fundacion));
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -325,7 +310,6 @@ export default function CartelForm() {
       vueloLateral,
       KGlobal,
       tipoPuntal,
-      fundacion,
       loadedSaveId: loadedSaveId ?? undefined,
       loadedSaveName: loadedSaveName ?? undefined,
     };
@@ -1165,12 +1149,6 @@ export default function CartelForm() {
             </label>
           </div>
         </section>
-
-        <FundacionInputs
-          value={fundacion}
-          onChange={setFundacion}
-          conPuntal={tienePuntal && !fundacion.cargasManual}
-        />
 
         <div className="self-center flex gap-3">
           <button
