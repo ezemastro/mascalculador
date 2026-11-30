@@ -1,12 +1,10 @@
-import type { CartelResult } from "../lib/cartel-calc";
 import {
   KN_POR_T,
-  calcFundacionesCartel,
-  normalizarFundacion,
+  calcFundaciones,
   stepsPesos,
-  type CartelGeomState,
   type EstadoMetodo,
   type FundacionResult,
+  type FundacionesState,
   type MetodoResult,
 } from "../lib/fundacion-calc";
 
@@ -72,7 +70,7 @@ function FundacionItem({ r }: { r: FundacionResult }) {
           <tr>
             <td className={`${th} w-36`}>Bloque A × B × H</td>
             <td className={td}>
-              {f.A} × {f.B} × {f.H} m (A en dirección del viento)
+              {f.A} × {f.B} × {f.H} m (A en dirección de V)
             </td>
             <td className={`${th} w-36`}>N servicio</td>
             <td className={`${td} font-mono`}>
@@ -126,23 +124,21 @@ function FundacionItem({ r }: { r: FundacionResult }) {
   );
 }
 
-/** Sección "Fundación" de la memoria impresa del cartel. */
+/** Memoria impresa del módulo Fundaciones. */
 export default function FundacionPrint({
   numero,
   state,
-  result,
 }: {
   numero: number;
-  state: CartelGeomState;
-  result: CartelResult;
+  state: FundacionesState;
 }) {
-  const f = normalizarFundacion(state.fundacion);
-  const items = calcFundacionesCartel(state, result);
+  const f = state.params;
+  const items = calcFundaciones(state);
   const Cb = f.cbAuto ? 1.2 * f.Ct : f.Cb;
   return (
     <>
       <h2 className="font-bold text-sm mb-1">
-        {numero}. FUNDACIÓN — MUERTO DE HORMIGÓN (cargas de servicio)
+        {numero}. DATOS DE SUELO Y HORMIGÓN
       </h2>
       <table className="w-full text-xs mb-2 border border-black">
         <tbody>
@@ -163,9 +159,9 @@ export default function FundacionPrint({
             <td className={`${td} font-mono`}>
               {f.Ct.toFixed(2)} / {Cb.toFixed(2)} kg/cm³
             </td>
-            <td className={th}>μ / tierra gravante</td>
+            <td className={th}>μ / ángulo tierra</td>
             <td className={`${td} font-mono`}>
-              {f.mu} / {f.anguloTierra}°
+              {f.mu} / {f.anguloTierra}° (arrancamiento {f.anguloArranque}°)
             </td>
           </tr>
         </tbody>

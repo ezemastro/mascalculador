@@ -29,6 +29,9 @@ import ColumnPrintPage from "./screens/ColumnPrintPage.tsx";
 import CartelForm from "./screens/CartelForm.tsx";
 import CartelResults from "./screens/CartelResults.tsx";
 import CartelPrintPage from "./screens/CartelPrintPage.tsx";
+import FundacionesForm from "./screens/FundacionesForm.tsx";
+import FundacionesResults from "./screens/FundacionesResults.tsx";
+import FundacionesPrintPage from "./screens/FundacionesPrintPage.tsx";
 import { ObraPickerHost } from "./components/ObraPicker.tsx";
 import ObraMenu from "./components/ObraMenu.tsx";
 import AssistantWidget from "./components/AssistantWidget.tsx";
@@ -134,6 +137,12 @@ function NavBar({
             className="text-sm text-text-muted hover:text-text"
           >
             Carteles
+          </Link>
+          <Link
+            to="/fundaciones"
+            className="text-sm text-text-muted hover:text-text"
+          >
+            Fundaciones
           </Link>
         </>
       )}
@@ -249,6 +258,9 @@ function buildRouter(
         { path: "/cartel", Component: CartelForm },
         { path: "/cartel-results", Component: CartelResults },
         { path: "/cartel-print", Component: CartelPrintPage },
+        { path: "/fundaciones", Component: FundacionesForm },
+        { path: "/fundaciones-results", Component: FundacionesResults },
+        { path: "/fundaciones-print", Component: FundacionesPrintPage },
         ...(admin
           ? [
               {

@@ -44,6 +44,7 @@ export type SaveType =
   | "bases"
   | "columna"
   | "cartel"
+  | "fundacion"
   | "losa"
   | "rc-columna";
 
@@ -242,7 +243,6 @@ export interface CartelFormState {
   cantColumnas?: number;
   vueloLateral?: number;
   tipoPuntal?: number;
-  fundacion?: object;
 }
 
 export function saveLastCartelFormState(state: CartelFormState): void {

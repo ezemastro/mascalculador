@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router";
 import { listSaves, type SavedBeam } from "../lib/storage";
 import { calculateCartel } from "../lib/cartel-calc";
 import type { CartelState } from "./CartelForm";
-import FundacionPrint from "../components/FundacionPrint";
 
 const PRINT_CSS = `@media print {
   @page { size: A4; margin: 12mm; }
@@ -908,11 +907,8 @@ function NavCartelPrintout({ state }: { state: CartelState }) {
           </>
         )}
 
-        {/* 8. FUNDACIÓN */}
-        <FundacionPrint numero={8} state={state} result={result} />
-
-        {/* 9. CUENTAS COMPLETAS */}
-        <h2 className="font-bold text-sm mb-1">9. CUENTAS COMPLETAS</h2>
+        {/* 8. CUENTAS COMPLETAS */}
+        <h2 className="font-bold text-sm mb-1">8. CUENTAS COMPLETAS</h2>
         <pre className="p-3 border border-black rounded text-[8px] text-black font-mono whitespace-pre-wrap overflow-x-auto mb-4">
           {result.steps}
         </pre>
@@ -961,7 +957,6 @@ function SavedCartelPrintout() {
       cantColumnas: d.cantColumnas as number | undefined,
       vueloLateral: d.vueloLateral as number | undefined,
       tipoPuntal: (d.tipoPuntal as number) ?? 1,
-      fundacion: d.fundacion as CartelState["fundacion"],
     };
   }, [col, d]);
 

@@ -47,6 +47,31 @@ export const loadLastRCColumnFormState = shared.loadLastRCColumnFormState;
 export const saveLastSlabFormState = shared.saveLastSlabFormState;
 export const loadLastSlabFormState = shared.loadLastSlabFormState;
 
+// Borrador del módulo Fundaciones (global, como los demás borradores).
+const LAST_FUNDACIONES_FORM = "last_fundaciones_form";
+
+export function saveLastFundacionesForm(state: unknown): void {
+  try {
+    localStorage.setItem(
+      shared.key("steel", LAST_FUNDACIONES_FORM),
+      JSON.stringify(state),
+    );
+  } catch {
+    /* quota exceeded, ignore */
+  }
+}
+
+export function loadLastFundacionesForm(): unknown {
+  try {
+    const raw = localStorage.getItem(
+      shared.key("steel", LAST_FUNDACIONES_FORM),
+    );
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---- Obras ----
 
 const OBRA_DIR_KEY = "steel:obras";
