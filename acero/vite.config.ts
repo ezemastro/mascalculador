@@ -28,7 +28,8 @@ function buildIdMetaPlugin(): Plugin {
     transformIndexHtml() {
       return [
         {
-          tag: `<meta name="app-build" content="${APP_BUILD}">`,
+          tag: "meta",
+          attrs: { name: "app-build", content: APP_BUILD },
           injectTo: "head",
         },
       ];
