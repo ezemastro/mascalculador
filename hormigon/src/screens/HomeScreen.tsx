@@ -54,6 +54,13 @@ const ICONS = {
       <path d="M3 9h18M3 15h18M9 3v6M15 9v6M9 15v6" />
     </>
   ),
+  submuracion: (
+    <>
+      <path d="M14 3v18" />
+      <path d="M14 7L4 10M14 13L4 16" />
+      <path d="M14 21h7" />
+    </>
+  ),
   vfCabezales: (
     <>
       <path d="M4 4h16v5H4z" />
@@ -115,6 +122,12 @@ const CALC_MODULES: ModuleDef[] = [
     name: "Muro de contención",
     description: "Muros de contención de suelo",
     icon: ICONS.muro,
+  },
+  {
+    to: "/submuracion",
+    name: "Submuración anclada",
+    description: "Tabiques anclados por etapas y tiro de anclajes",
+    icon: ICONS.submuracion,
   },
   {
     to: "/cabezales",

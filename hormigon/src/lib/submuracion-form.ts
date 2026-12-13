@@ -1,0 +1,58 @@
+// Estado inicial y normalización de datos guardados del formulario de submuración.
+import type { SubmuracionInput } from "./submuracion-calc";
+
+export const SUBMURACION_INICIAL: SubmuracionInput = {
+  H: 8.5,
+  anclajes: [
+    { z: 1.5, s: 2, alpha: 15 },
+    { z: 3.8, s: 2, alpha: 15 },
+    { z: 6.8, s: 2, alpha: 15 },
+  ],
+  sobreexc: 0.5,
+  apoyoFondoEtapas: true,
+  losas: [0.05, 4.15, 7.0],
+  empProv: [
+    { z: 0, p: 17 },
+    { z: 4.25, p: 17 },
+    { z: 4.25, p: 8.5 },
+    { z: 8.5, p: 8.5 },
+  ],
+  qProv: 12,
+  napaProv: null,
+  empDef: [
+    { z: 0, p: 14 },
+    { z: 3.5, p: 14 },
+    { z: 3.5, p: 7 },
+    { z: 8.5, p: 7 },
+  ],
+  factorDef: 1,
+  qDef: 12,
+  napaDef: 4.7,
+  gammaF: 1.6,
+};
+
+/** Normaliza datos guardados (o viejos) al formato actual. */
+export function normalizarSubmuracion(d: Record<string, unknown>): SubmuracionInput {
+  const f = (d.input && typeof d.input === "object" ? d.input : d) as Record<string, unknown>;
+  const num = (v: unknown, def: number) => (typeof v === "number" && Number.isFinite(v) ? v : def);
+  const nOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const arr = <T>(v: unknown, map: (x: Record<string, unknown>) => T): T[] =>
+    Array.isArray(v) ? v.filter((x) => x && typeof x === "object").map((x) => map(x as Record<string, unknown>)) : [];
+  const I = SUBMURACION_INICIAL;
+  return {
+    H: num(f.H, I.H),
+    anclajes: arr(f.anclajes, (x) => ({ z: num(x.z, 0), s: num(x.s, 2), alpha: num(x.alpha, 15) })),
+    sobreexc: num(f.sobreexc, I.sobreexc),
+    apoyoFondoEtapas: f.apoyoFondoEtapas !== false,
+    losas: Array.isArray(f.losas) ? (f.losas as unknown[]).filter((z): z is number => typeof z === "number") : [],
+    empProv: arr(f.empProv, (x) => ({ z: num(x.z, 0), p: num(x.p, 0) })),
+    qProv: num(f.qProv, 0),
+    napaProv: nOrNull(f.napaProv),
+    empDef: arr(f.empDef, (x) => ({ z: num(x.z, 0), p: num(x.p, 0) })),
+    factorDef: num(f.factorDef, 1),
+    qDef: num(f.qDef, 0),
+    napaDef: nOrNull(f.napaDef),
+    gammaF: num(f.gammaF, 1.6),
+  };
+}
+

@@ -34,6 +34,8 @@ import RCColumnForm from "./screens/RCColumnForm.tsx";
 import RCColumnResults from "./screens/RCColumnResults.tsx";
 import MuroForm from "./screens/MuroForm.tsx";
 import MuroResults from "./screens/MuroResults.tsx";
+import SubmuracionForm from "./screens/SubmuracionForm.tsx";
+import SubmuracionResults from "./screens/SubmuracionResults.tsx";
 import HomeScreen from "./screens/HomeScreen.tsx";
 import ComputosObraScreen from "./screens/ComputosObraScreen.tsx";
 import { ObraPickerHost } from "./components/ObraPicker.tsx";
@@ -150,6 +152,12 @@ function NavBar({
           </Link>
           <Link to="/muro" className="text-sm text-text-muted hover:text-text">
             Muro de Contención
+          </Link>
+          <Link
+            to="/submuracion"
+            className="text-sm text-text-muted hover:text-text"
+          >
+            Submuración
           </Link>
           <Link
             to="/computos"
@@ -292,6 +300,8 @@ function buildRouter(
         // Módulo de muro de contención: visible y operable para todos.
         { path: "/muro", Component: MuroForm },
         { path: "/muro-results", Component: MuroResults },
+        { path: "/submuracion", Component: SubmuracionForm },
+        { path: "/submuracion-results", Component: SubmuracionResults },
         // Módulos de cabezales: visibles y operables para todos los usuarios.
         { path: "/cabezales", Component: CabezalForm },
         { path: "/cabezales-results", Component: CabezalResults },

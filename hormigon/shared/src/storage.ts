@@ -54,7 +54,8 @@ export type SaveType =
   | "rc-columna"
   | "cabezal"
   | "pilecap"
-  | "muro";
+  | "muro"
+  | "submuracion";
 
 export interface SavedBeam {
   id: string;
