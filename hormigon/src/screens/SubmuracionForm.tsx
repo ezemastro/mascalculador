@@ -25,7 +25,17 @@ import {
   type SubmuracionInput,
 } from "../lib/submuracion-calc";
 import { SUBMURACION_INICIAL, normalizarSubmuracion, normalizarDiseno, normalizarBulbo } from "../lib/submuracion-form";
-import { SUELOS, qsSugerido, validarBulbo, type BulboInput, type Estrato, type TipoSuelo } from "../lib/submuracion-bulbo";
+import {
+  CORDONES,
+  SUELOS,
+  estratoInicial,
+  qsSugerido,
+  validarBulbo,
+  type BulboInput,
+  type Estrato,
+  type TipoCordon,
+  type TipoSuelo,
+} from "../lib/submuracion-bulbo";
 import { validarDiseno, type DisenoSubmuracion } from "../lib/submuracion-diseno";
 
 const LAST_KEY = key("concrete", "last_submuracion_form");
@@ -555,7 +565,7 @@ export default function SubmuracionForm() {
           </Section>
 
           <Section title="Bulbo de los anclajes (IGU e IRS)" hint="método de Bustamante y Doix — se calculan los dos sistemas">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Field label="Diámetro de perforación (m)">
                 <NumInput value={bul.Dd} onChange={(v) => updB("Dd", v ?? 0)} />
               </Field>
@@ -571,6 +581,30 @@ export default function SubmuracionForm() {
               <Field label="Bulbo mínimo (m)">
                 <NumInput value={bul.bulboMin} onChange={(v) => updB("bulboMin", v ?? 0)} />
               </Field>
+              <Field label="Margen detrás de la cuña (m)" hint="0 = el bulbo arranca en la cuña">
+                <NumInput value={bul.margen} onChange={(v) => updB("margen", v ?? 0)} />
+              </Field>
+              <Field label="Cordón">
+                <select
+                  value={bul.cordon}
+                  onChange={(e) => {
+                    const c = e.target.value as TipoCordon;
+                    setState((prev) => ({
+                      ...prev,
+                      bulbo: { ...normalizarBulbo(prev.bulbo), cordon: c, cargaCordon: CORDONES[c].cargaDef },
+                    }));
+                  }}
+                >
+                  {(Object.keys(CORDONES) as TipoCordon[]).map((k) => (
+                    <option key={k} value={k}>
+                      {CORDONES[k].nombre}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Carga máx. por cordón (t)" hint="servicio">
+                <NumInput value={bul.cargaCordon} onChange={(v) => updB("cargaCordon", v ?? 0)} />
+              </Field>
             </div>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-sm">
@@ -582,6 +616,8 @@ export default function SubmuracionForm() {
                     <th className="pb-1 pr-2 font-medium">SPT N</th>
                     <th className="pb-1 pr-2 font-medium">qs IGU (kPa)</th>
                     <th className="pb-1 pr-2 font-medium">qs IRS (kPa)</th>
+                    <th className="pb-1 pr-2 font-medium">α IGU</th>
+                    <th className="pb-1 pr-2 font-medium">α IRS</th>
                     <th />
                   </tr>
                 </thead>
@@ -595,7 +631,13 @@ export default function SubmuracionForm() {
                         <NumInput value={e.hasta} onChange={(v) => updE(i, { hasta: v ?? 0 })} />
                       </td>
                       <td className="py-1 pr-2">
-                        <select value={e.tipo} onChange={(ev) => updE(i, { tipo: ev.target.value as TipoSuelo })}>
+                        <select
+                          value={e.tipo}
+                          onChange={(ev) => {
+                            const tipo = ev.target.value as TipoSuelo;
+                            updE(i, { tipo, aIGU: SUELOS[tipo].aIGU, aIRS: SUELOS[tipo].aIRS });
+                          }}
+                        >
                           {(Object.keys(SUELOS) as TipoSuelo[]).map((k) => (
                             <option key={k} value={k}>
                               {SUELOS[k].nombre}
@@ -611,6 +653,12 @@ export default function SubmuracionForm() {
                       </td>
                       <td className="py-1 pr-2">
                         <NumInput value={e.qsIRS} onChange={(v) => updE(i, { qsIRS: v ?? 0 })} />
+                      </td>
+                      <td className="py-1 pr-2">
+                        <NumInput value={e.aIGU} onChange={(v) => updE(i, { aIGU: v ?? 0 })} />
+                      </td>
+                      <td className="py-1 pr-2">
+                        <NumInput value={e.aIRS} onChange={(v) => updE(i, { aIRS: v ?? 0 })} />
                       </td>
                       <td className="whitespace-nowrap">
                         <button
@@ -642,7 +690,7 @@ export default function SubmuracionForm() {
                   const last = bul.estratos[bul.estratos.length - 1];
                   updB("estratos", [
                     ...bul.estratos,
-                    last ? { ...last, hasta: last.hasta + 5 } : { hasta: 30, tipo: "limo", N: 15, qsIGU: 105, qsIRS: 200 },
+                    last ? { ...last, hasta: last.hasta + 5 } : estratoInicial(30, "limo", 15),
                   ]);
                 }}
               >
@@ -651,7 +699,9 @@ export default function SubmuracionForm() {
               <p className="mt-2 text-[11px] leading-snug text-text-muted/80">
                 Estratos medidos desde el coronamiento, como en el estudio de suelos; el último se extiende hacia abajo.
                 qs es la fricción lateral límite bulbo-suelo de cada sistema: usá la del estudio de suelos si la da. El
-                botón &quot;Sugerir qs&quot; pone un valor orientativo de los ábacos de Bustamante según el SPT. IGU: inyección
+                botón &quot;Sugerir qs&quot; pone un valor orientativo según el SPT (limos y arcillas con IGU: qs = 1/(0.55/N + 0.02)
+                t/m²; IRS ≈ 1.6 × IGU). α es el ensanche del bulbo (Ds = α·Dd): sale de la tabla de Bustamante según el
+                suelo; con hélice continua suele tomarse α = 1. IGU: inyección
                 global única · IRS: inyección repetitiva y selectiva (tubo manguito).
               </p>
             </div>

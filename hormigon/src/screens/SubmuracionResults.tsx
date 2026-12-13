@@ -512,7 +512,7 @@ export default function SubmuracionResults() {
                   <tr className="border-b border-border text-left text-xs text-text-muted">
                     <th className="py-2 pr-3 font-medium" rowSpan={2}>Fila</th>
                     <th className="py-2 pr-3 font-medium" rowSpan={2}>Tiro adoptado</th>
-                    <th className="py-2 pr-3 font-medium" rowSpan={2}>Torones 0.6&quot;</th>
+                    <th className="py-2 pr-3 font-medium" rowSpan={2}>Cordones</th>
                     <th className="py-2 pr-3 font-medium" rowSpan={2}>Largo libre (m)</th>
                     <th className="border-l border-border py-2 pl-3 pr-3 text-center font-semibold" colSpan={3}>IGU</th>
                     <th className="border-l border-border py-2 pl-3 pr-3 text-center font-semibold" colSpan={3}>IRS</th>
@@ -528,7 +528,9 @@ export default function SubmuracionResults() {
                     <tr key={f.fila} className="border-b border-border/60">
                       <td className="py-1.5 pr-3 font-semibold">F{f.fila}</td>
                       <td className="py-1.5 pr-3">{f.Tt} t</td>
-                      <td className="py-1.5 pr-3">{f.toron}</td>
+                      <td className="py-1.5 pr-3">
+                        {f.toron} {normalizarBulbo(input.bulbo).cordon}
+                      </td>
                       <td className="py-1.5 pr-3">{fmt(f.libre, 1)}</td>
                       <CeldasSistema R={f.IGU} />
                       <CeldasSistema R={f.IRS} />
@@ -540,7 +542,7 @@ export default function SubmuracionResults() {
             <p className="mt-3 text-xs leading-relaxed text-text-muted">
               Capacidad límite del bulbo = Σ π·Ds·qs·largo, con Ds = α·Dd (α según el suelo y el sistema de inyección). El
               bulbo se alarga hasta que su capacidad iguala FS × tiro adoptado y se redondea a 0.5 m. El largo libre deja
-              el bulbo detrás de la cuña activa (45° + φ/2 desde el pie) con un margen de máx(1.5 m; 0.2·H). El alcance es
+              el bulbo detrás de la cuña activa (45° + φ/2 desde el pie) más el margen cargado. El alcance es
               la distancia horizontal desde el tabique hasta el extremo del anclaje: sirve para ver cuánto se mete bajo el
               vecino.
             </p>

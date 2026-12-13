@@ -1,7 +1,7 @@
 // Estado inicial y normalización de datos guardados del formulario de submuración.
 import type { SubmuracionInput } from "./submuracion-calc";
 import { DISENO_INICIAL, type DisenoSubmuracion } from "./submuracion-diseno";
-import { BULBO_INICIAL, SUELOS, type BulboInput, type TipoSuelo } from "./submuracion-bulbo";
+import { BULBO_INICIAL, CORDONES, SUELOS, type BulboInput, type TipoSuelo, type TipoCordon } from "./submuracion-bulbo";
 
 export const SUBMURACION_INICIAL: SubmuracionInput = {
   H: 8.5,
@@ -83,13 +83,18 @@ export function normalizarBulbo(v: unknown): BulboInput {
   const est = Array.isArray(o.estratos)
     ? (o.estratos as Record<string, unknown>[])
         .filter((e) => e && typeof e === "object")
-        .map((e) => ({
-          hasta: n(e.hasta, 10),
-          tipo: (typeof e.tipo === "string" && e.tipo in SUELOS ? e.tipo : "limo") as TipoSuelo,
-          N: n(e.N, 10),
-          qsIGU: n(e.qsIGU, 100),
-          qsIRS: n(e.qsIRS, 200),
-        }))
+        .map((e) => {
+          const tipo = (typeof e.tipo === "string" && e.tipo in SUELOS ? e.tipo : "limo") as TipoSuelo;
+          return {
+            hasta: n(e.hasta, 10),
+            tipo,
+            N: n(e.N, 10),
+            qsIGU: n(e.qsIGU, 100),
+            qsIRS: n(e.qsIRS, 200),
+            aIGU: n(e.aIGU, SUELOS[tipo].aIGU),
+            aIRS: n(e.aIRS, SUELOS[tipo].aIRS),
+          };
+        })
     : I.estratos;
   return {
     phi: n(o.phi, I.phi),
@@ -97,6 +102,10 @@ export function normalizarBulbo(v: unknown): BulboInput {
     FS: n(o.FS, I.FS),
     libreMin: n(o.libreMin, I.libreMin),
     bulboMin: n(o.bulboMin, I.bulboMin),
+    // Datos guardados antes de existir el margen usaban máx(1.5 m; 0.2·H).
+    margen: n(o.margen, "phi" in o ? 1.5 : I.margen),
+    cordon: (typeof o.cordon === "string" && o.cordon in CORDONES ? o.cordon : I.cordon) as TipoCordon,
+    cargaCordon: n(o.cargaCordon, I.cargaCordon),
     estratos: est,
   };
 }

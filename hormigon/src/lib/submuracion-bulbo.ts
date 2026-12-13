@@ -7,7 +7,7 @@
 //   qs fricción lateral límite (kPa), del estudio de suelos o del ábaco.
 // Largo de bulbo: el necesario para T_lím ≥ FS·T (T tiro de servicio).
 // Largo libre: el bulbo arranca detrás de la cuña activa (plano a 45° + φ/2
-// desde el pie de la excavación) más un margen máx(1.5 m; 0.2·H).
+// desde el pie de la excavación) más un margen que carga el usuario.
 import type { SubmuracionInput, SubmuracionResult } from "./submuracion-calc";
 
 export type TipoSuelo = "arcilla" | "limo" | "tosca" | "arena" | "grava" | "roca";
@@ -27,7 +27,15 @@ export interface Estrato {
   N: number; // SPT (orientativo, para sugerir qs)
   qsIGU: number; // kPa — fricción límite con IGU
   qsIRS: number; // kPa — fricción límite con IRS
+  aIGU: number; // coeficiente de ensanche del bulbo con IGU (Ds = α·Dd)
+  aIRS: number; // ídem con IRS
 }
+
+export type TipoCordon = "T13" | "T15";
+export const CORDONES: Record<TipoCordon, { nombre: string; area: number; cargaDef: number }> = {
+  T13: { nombre: 'T13 (½", 0.987 cm²)', area: 0.987, cargaDef: 13 },
+  T15: { nombre: 'T15 (0.6", 1.40 cm²)', area: 1.4, cargaDef: 18 },
+};
 
 export interface BulboInput {
   phi: number; // ° — para la cuña activa
@@ -35,19 +43,26 @@ export interface BulboInput {
   FS: number; // factor de seguridad del bulbo
   libreMin: number; // m — largo libre mínimo
   bulboMin: number; // m — largo de bulbo mínimo
+  margen: number; // m — distancia libre detrás de la cuña activa
+  cordon: TipoCordon;
+  cargaCordon: number; // t — carga máxima de servicio por cordón
   estratos: Estrato[];
 }
 
-/** qs orientativo (kPa) según suelo, SPT y sistema: aproximación lineal de los
- *  ábacos de Bustamante-Doix (AL, SG, MC, R). Reemplazar por el valor del
+/** qs orientativo (kPa) según suelo, SPT y sistema. Arcillas y limos con IGU:
+ *  qs = 1/(0.55/N + 0.02) t/m² (correlación usada en memorias locales); con IRS
+ *  ≈ 1.6 veces IGU (relación entre las curvas AL1 y AL2 de Bustamante). Resto:
+ *  aproximación de los ábacos de Bustamante-Doix. Reemplazar por el valor del
  *  estudio de suelos cuando lo dé. */
 export function qsSugerido(tipo: TipoSuelo, N: number, sistema: "IGU" | "IRS"): number {
   const n = Math.max(0, N);
   const irs = sistema === "IRS";
   switch (tipo) {
     case "arcilla":
-    case "limo":
-      return irs ? Math.min(400, 50 + 10 * n) : Math.min(250, 30 + 5 * n);
+    case "limo": {
+      const igu = n > 0 ? 9.81 / (0.55 / n + 0.02) : 0;
+      return Math.round(irs ? 1.6 * igu : igu);
+    }
     case "tosca":
       return irs ? Math.min(800, 50 + 12 * n) : Math.min(400, 40 + 6 * n);
     case "arena":
@@ -58,23 +73,30 @@ export function qsSugerido(tipo: TipoSuelo, N: number, sistema: "IGU" | "IRS"): 
   }
 }
 
-function estratoInicial(hasta: number, tipo: TipoSuelo, N: number): Estrato {
-  return { hasta, tipo, N, qsIGU: qsSugerido(tipo, N, "IGU"), qsIRS: qsSugerido(tipo, N, "IRS") };
+export function estratoInicial(hasta: number, tipo: TipoSuelo, N: number): Estrato {
+  return {
+    hasta,
+    tipo,
+    N,
+    qsIGU: qsSugerido(tipo, N, "IGU"),
+    qsIRS: qsSugerido(tipo, N, "IRS"),
+    aIGU: SUELOS[tipo].aIGU,
+    aIRS: SUELOS[tipo].aIRS,
+  };
 }
 
 export const BULBO_INICIAL: BulboInput = {
   phi: 30,
-  Dd: 0.12,
-  FS: 2,
-  libreMin: 4.5,
-  bulboMin: 4,
+  Dd: 0.3,
+  FS: 2.2,
+  libreMin: 2,
+  bulboMin: 3,
+  margen: 0,
+  cordon: "T13",
+  cargaCordon: 13,
   estratos: [estratoInicial(6, "limo", 12), estratoInicial(30, "tosca", 35)],
 };
 
-// Torón 0.6" (15.2 mm): Ap = 140 mm², fptk = 1860 MPa. Tiro de servicio ≤ 0.6·fptk·Ap.
-const AP_TORON = 140; // mm²
-const FPTK = 1860; // MPa
-const T_TORON = (0.6 * FPTK * AP_TORON) / 1000; // kN por torón
 
 export interface ResultadoSistema {
   Ls: number; // m — bulbo adoptado (múltiplo de 0.5 m)
@@ -96,7 +118,7 @@ export interface BulboFila {
   Tt: number; // t adoptado
   libreGeo: number; // m — por la cuña activa
   libre: number; // m — adoptado (múltiplo de 0.5 m)
-  toron: number; // cantidad de torones 0.6"
+  toron: number; // cantidad de cordones
   IGU: ResultadoSistema;
   IRS: ResultadoSistema;
 }
@@ -123,19 +145,19 @@ export function calcularBulbos(input: SubmuracionInput, r: SubmuracionResult, B:
   const H = input.H;
   const est = [...B.estratos].sort((a, b) => a.hasta - b.hasta);
   const t = Math.tan(((45 - B.phi / 2) * Math.PI) / 180);
-  const margen = Math.max(1.5, 0.2 * H);
+  const margen = Math.max(0, B.margen);
 
   pasos.push("Bulbo de anclajes — método de Bustamante y Doix");
   pasos.push("   T_lím = Σ π·Ds·qs·ΔL ≥ FS·T, con Ds = α·Dd (α según suelo y sistema)");
   pasos.push(
-    `   Dd = ${f2(B.Dd)} m · FS = ${f2(B.FS)} · cuña activa a 45° + φ/2 = ${f1(45 + B.phi / 2)}° desde el pie (φ = ${f1(B.phi)}°), margen máx(1.5; 0.2·H) = ${f2(margen)} m`,
+    `   Dd = ${f2(B.Dd)} m · FS = ${f2(B.FS)} · cuña activa a 45° + φ/2 = ${f1(45 + B.phi / 2)}° desde el pie (φ = ${f1(B.phi)}°), margen detrás de la cuña = ${f2(margen)} m`,
   );
   pasos.push("   Estratos:");
   let zPrev = 0;
   for (const e of est) {
     const s = SUELOS[e.tipo];
     pasos.push(
-      `     ${f2(zPrev)}–${f2(e.hasta)} m ${s.nombre} (N ${e.N}): α IGU ${s.aIGU} / IRS ${s.aIRS} · qs IGU ${f1(e.qsIGU)} / IRS ${f1(e.qsIRS)} kPa`,
+      `     ${f2(zPrev)}–${f2(e.hasta)} m ${s.nombre} (N ${e.N}): α IGU ${f2(e.aIGU)} / IRS ${f2(e.aIRS)} · qs IGU ${f1(e.qsIGU)} / IRS ${f1(e.qsIRS)} kPa`,
     );
     zPrev = e.hasta;
   }
@@ -150,7 +172,8 @@ export function calcularBulbos(input: SubmuracionInput, r: SubmuracionResult, B:
     const T = tr.T;
     const Tt = tr.Tadopt;
     const Tdis = Tt * KN_T; // se dimensiona con el tiro adoptado
-    const toron = Math.max(2, Math.ceil(Tdis / T_TORON));
+    const cargaCordonKN = B.cargaCordon * KN_T;
+    const toron = Math.max(1, Math.ceil(Tdis / cargaCordonKN - 1e-9));
 
     const sistema = (sis: "IGU" | "IRS"): ResultadoSistema => {
       const req = B.FS * Tdis;
@@ -162,8 +185,7 @@ export function calcularBulbos(input: SubmuracionInput, r: SubmuracionResult, B:
       while (L < 40) {
         const zMid = tr.z + (libre + L + dl / 2) * sa;
         const e = estratoEn(est, zMid);
-        const s = SUELOS[e.tipo];
-        const Ds = (sis === "IGU" ? s.aIGU : s.aIRS) * B.Dd;
+        const Ds = (sis === "IGU" ? e.aIGU : e.aIRS) * B.Dd;
         const qs = sis === "IGU" ? e.qsIGU : e.qsIRS;
         dsSet.add(Ds.toFixed(3));
         const dcap = Math.PI * Ds * qs * dl;
@@ -181,8 +203,7 @@ export function calcularBulbos(input: SubmuracionInput, r: SubmuracionResult, B:
       for (let x = 0; x < Ls - 1e-9; x += dl) {
         const zMid = tr.z + (libre + x + dl / 2) * sa;
         const e = estratoEn(est, zMid);
-        const s = SUELOS[e.tipo];
-        Tlim += Math.PI * (sis === "IGU" ? s.aIGU : s.aIRS) * B.Dd * (sis === "IGU" ? e.qsIGU : e.qsIRS) * dl;
+        Tlim += Math.PI * (sis === "IGU" ? e.aIGU : e.aIRS) * B.Dd * (sis === "IGU" ? e.qsIGU : e.qsIRS) * dl;
       }
       const Ltotal = libre + Ls;
       return {
@@ -205,7 +226,9 @@ export function calcularBulbos(input: SubmuracionInput, r: SubmuracionResult, B:
     pasos.push(
       `     Libre: ((H − z)·tg(45 − φ/2) + margen)/(cos α + sen α·tg(45 − φ/2)) = ${f2(libreGeo)} m → adoptado ${f2(libre)} m (mín ${f2(B.libreMin)} m)`,
     );
-    pasos.push(`     Torones 0.6": T/(0.6·1860·140) = ${f1(Tdis)}/${f1(T_TORON)} → ${toron} torones`);
+    pasos.push(
+      `     Cordones ${B.cordon}: T / carga por cordón = ${f1(Tdis / KN_T)} t / ${f1(B.cargaCordon)} t → ${toron} cordón${toron > 1 ? "es" : ""} (${f2(toron * CORDONES[B.cordon].area)} cm²)`,
+    );
     for (const [nom, R] of [["IGU", IGU] as const, ["IRS", IRS] as const]) {
       pasos.push(
         `     ${nom}: Ds = ${R.Ds} cm · FS·T = ${f1(B.FS * Tdis)} kN → bulbo ${f2(R.LsCalc)} m → adoptado ${f2(R.Ls)} m (T_lím = ${f1(R.Tlim)} kN, FS = ${f2(R.FSreal)}) · total ${f2(R.Ltotal)} m, extremo a z = ${f2(R.zFin)} m y ${f2(R.xFin)} m del tabique`,
@@ -233,10 +256,13 @@ export function validarBulbo(B: BulboInput): string | null {
   if (!(B.phi > 0 && B.phi < 50)) return "El ángulo φ para la cuña activa debe estar entre 0 y 50°.";
   if (!(B.Dd > 0.03 && B.Dd < 0.5)) return "Revisá el diámetro de perforación (en m, ej. 0.12).";
   if (!(B.FS >= 1)) return "El factor de seguridad del bulbo debe ser ≥ 1.";
+  if (!(B.cargaCordon > 0)) return "Cargá la carga máxima por cordón.";
+  if (!(B.margen >= 0)) return "El margen detrás de la cuña no puede ser negativo.";
   if (!B.estratos.length) return "Cargá al menos un estrato de suelo para el bulbo.";
   for (const e of B.estratos) {
     if (!(e.hasta > 0)) return "La profundidad de cada estrato debe ser mayor que 0.";
     if (!(e.qsIGU > 0) || !(e.qsIRS > 0)) return "Cargá qs (IGU e IRS) en todos los estratos.";
+    if (!(e.aIGU > 0) || !(e.aIRS > 0)) return "Cargá α (IGU e IRS) en todos los estratos.";
   }
   return null;
 }
