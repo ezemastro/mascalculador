@@ -62,6 +62,7 @@ export interface SubmuracionInput {
   napaDef: number | null;
   gammaF: number; // factor de mayoración del empuje (1.6)
   diseno?: import("./submuracion-diseno").DisenoSubmuracion; // etapa 2 (opcional en datos viejos)
+  bulbo?: import("./submuracion-bulbo").BulboInput; // etapa 3
 }
 
 export type TipoApoyo = "anclaje" | "fondo" | "losa" | "base";

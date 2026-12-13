@@ -24,7 +24,8 @@ import {
   type PuntoEmpuje,
   type SubmuracionInput,
 } from "../lib/submuracion-calc";
-import { SUBMURACION_INICIAL, normalizarSubmuracion, normalizarDiseno } from "../lib/submuracion-form";
+import { SUBMURACION_INICIAL, normalizarSubmuracion, normalizarDiseno, normalizarBulbo } from "../lib/submuracion-form";
+import { SUELOS, qsSugerido, validarBulbo, type BulboInput, type Estrato, type TipoSuelo } from "../lib/submuracion-bulbo";
 import { validarDiseno, type DisenoSubmuracion } from "../lib/submuracion-diseno";
 
 const LAST_KEY = key("concrete", "last_submuracion_form");
@@ -252,6 +253,15 @@ export default function SubmuracionForm() {
   const updD = <K extends keyof DisenoSubmuracion>(k: K, v: DisenoSubmuracion[K]) =>
     setState((prev) => ({ ...prev, diseno: { ...normalizarDiseno(prev.diseno), [k]: v } }));
 
+  const bul = normalizarBulbo(state.bulbo);
+  const updB = <K extends keyof BulboInput>(k: K, v: BulboInput[K]) =>
+    setState((prev) => ({ ...prev, bulbo: { ...normalizarBulbo(prev.bulbo), [k]: v } }));
+  const updE = (i: number, cambio: Partial<Estrato>) =>
+    updB(
+      "estratos",
+      bul.estratos.map((e, j) => (j === i ? { ...e, ...cambio } : e)),
+    );
+
   const upd = <K extends keyof SubmuracionInput>(k: K, v: SubmuracionInput[K]) =>
     setState((prev) => ({ ...prev, [k]: v }));
 
@@ -314,7 +324,8 @@ export default function SubmuracionForm() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const input = datos();
-    const err = validarSubmuracion(input) ?? validarDiseno(normalizarDiseno(input.diseno));
+    const err =
+      validarSubmuracion(input) ?? validarDiseno(normalizarDiseno(input.diseno)) ?? validarBulbo(normalizarBulbo(input.bulbo));
     if (err) {
       alert(err);
       return;
@@ -540,6 +551,109 @@ export default function SubmuracionForm() {
                   <option value="no">Solo fricción de la zapata</option>
                 </select>
               </Field>
+            </div>
+          </Section>
+
+          <Section title="Bulbo de los anclajes (IGU e IRS)" hint="método de Bustamante y Doix — se calculan los dos sistemas">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <Field label="Diámetro de perforación (m)">
+                <NumInput value={bul.Dd} onChange={(v) => updB("Dd", v ?? 0)} />
+              </Field>
+              <Field label="FS del bulbo" hint="sobre el tiro adoptado">
+                <NumInput value={bul.FS} onChange={(v) => updB("FS", v ?? 0)} />
+              </Field>
+              <Field label="φ para la cuña activa (°)" hint="define dónde puede empezar el bulbo">
+                <NumInput value={bul.phi} onChange={(v) => updB("phi", v ?? 0)} />
+              </Field>
+              <Field label="Largo libre mínimo (m)">
+                <NumInput value={bul.libreMin} onChange={(v) => updB("libreMin", v ?? 0)} />
+              </Field>
+              <Field label="Bulbo mínimo (m)">
+                <NumInput value={bul.bulboMin} onChange={(v) => updB("bulboMin", v ?? 0)} />
+              </Field>
+            </div>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-text-muted">
+                    <th className="pb-1 pr-2 font-medium">Estrato</th>
+                    <th className="pb-1 pr-2 font-medium">Hasta z (m)</th>
+                    <th className="pb-1 pr-2 font-medium">Suelo</th>
+                    <th className="pb-1 pr-2 font-medium">SPT N</th>
+                    <th className="pb-1 pr-2 font-medium">qs IGU (kPa)</th>
+                    <th className="pb-1 pr-2 font-medium">qs IRS (kPa)</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {bul.estratos.map((e, i) => (
+                    <tr key={i}>
+                      <td className="pr-2 text-xs text-text-muted">
+                        {i === 0 ? "0" : bul.estratos[i - 1].hasta} →
+                      </td>
+                      <td className="py-1 pr-2">
+                        <NumInput value={e.hasta} onChange={(v) => updE(i, { hasta: v ?? 0 })} />
+                      </td>
+                      <td className="py-1 pr-2">
+                        <select value={e.tipo} onChange={(ev) => updE(i, { tipo: ev.target.value as TipoSuelo })}>
+                          {(Object.keys(SUELOS) as TipoSuelo[]).map((k) => (
+                            <option key={k} value={k}>
+                              {SUELOS[k].nombre}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-1 pr-2">
+                        <NumInput value={e.N} onChange={(v) => updE(i, { N: v ?? 0 })} />
+                      </td>
+                      <td className="py-1 pr-2">
+                        <NumInput value={e.qsIGU} onChange={(v) => updE(i, { qsIGU: v ?? 0 })} />
+                      </td>
+                      <td className="py-1 pr-2">
+                        <NumInput value={e.qsIRS} onChange={(v) => updE(i, { qsIRS: v ?? 0 })} />
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <button
+                          type="button"
+                          className={btnSec}
+                          title="Llena qs con el valor orientativo del ábaco según suelo y SPT"
+                          onClick={() =>
+                            updE(i, { qsIGU: qsSugerido(e.tipo, e.N, "IGU"), qsIRS: qsSugerido(e.tipo, e.N, "IRS") })
+                          }
+                        >
+                          Sugerir qs
+                        </button>
+                        <button
+                          type="button"
+                          className={btnDel}
+                          onClick={() => updB("estratos", bul.estratos.filter((_, j) => j !== i))}
+                        >
+                          Quitar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button
+                type="button"
+                className={`${btnSec} mt-2`}
+                onClick={() => {
+                  const last = bul.estratos[bul.estratos.length - 1];
+                  updB("estratos", [
+                    ...bul.estratos,
+                    last ? { ...last, hasta: last.hasta + 5 } : { hasta: 30, tipo: "limo", N: 15, qsIGU: 105, qsIRS: 200 },
+                  ]);
+                }}
+              >
+                + Agregar estrato
+              </button>
+              <p className="mt-2 text-[11px] leading-snug text-text-muted/80">
+                Estratos medidos desde el coronamiento, como en el estudio de suelos; el último se extiende hacia abajo.
+                qs es la fricción lateral límite bulbo-suelo de cada sistema: usá la del estudio de suelos si la da. El
+                botón &quot;Sugerir qs&quot; pone un valor orientativo de los ábacos de Bustamante según el SPT. IGU: inyección
+                global única · IRS: inyección repetitiva y selectiva (tubo manguito).
+              </p>
             </div>
           </Section>
 

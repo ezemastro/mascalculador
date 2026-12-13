@@ -15,7 +15,8 @@ import {
   type SubmuracionInput,
 } from "../lib/submuracion-calc";
 import { disenarSubmuracion, type Verif } from "../lib/submuracion-diseno";
-import { normalizarDiseno } from "../lib/submuracion-form";
+import { normalizarDiseno, normalizarBulbo } from "../lib/submuracion-form";
+import { calcularBulbos, type ResultadoSistema } from "../lib/submuracion-bulbo";
 
 interface LocationState {
   input: SubmuracionInput;
@@ -86,6 +87,11 @@ export default function SubmuracionResults() {
     [input, r],
   );
   const [verPasos, setVerPasos] = useState(false);
+  const bulbos = useMemo(
+    () => (input && r ? calcularBulbos(input, r, normalizarBulbo(input.bulbo)) : null),
+    [input, r],
+  );
+  const [verPasosB, setVerPasosB] = useState(false);
 
   if (!input || !r) {
     return (
@@ -489,11 +495,98 @@ export default function SubmuracionResults() {
           </Card>
         )}
 
-        <p className="text-xs text-text-muted">
-          Próximas etapas: bulbo de los anclajes, planilla de impresión y cómputo.
-        </p>
+        {bulbos && (
+          <Card title="Bulbo de los anclajes — IGU e IRS (Bustamante y Doix)">
+            {bulbos.avisos.length > 0 && (
+              <div className="mb-4 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-text">
+                <ul className="list-disc space-y-1 pl-5">
+                  {bulbos.avisos.map((a, i) => (
+                    <li key={i}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-xs text-text-muted">
+                    <th className="py-2 pr-3 font-medium" rowSpan={2}>Fila</th>
+                    <th className="py-2 pr-3 font-medium" rowSpan={2}>Tiro adoptado</th>
+                    <th className="py-2 pr-3 font-medium" rowSpan={2}>Torones 0.6&quot;</th>
+                    <th className="py-2 pr-3 font-medium" rowSpan={2}>Largo libre (m)</th>
+                    <th className="border-l border-border py-2 pl-3 pr-3 text-center font-semibold" colSpan={3}>IGU</th>
+                    <th className="border-l border-border py-2 pl-3 pr-3 text-center font-semibold" colSpan={3}>IRS</th>
+                  </tr>
+                  <tr className="border-b border-border text-left text-xs text-text-muted">
+                    {["IGU", "IRS"].map((k) => (
+                      <SubCols key={k} />
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {bulbos.filas.map((f) => (
+                    <tr key={f.fila} className="border-b border-border/60">
+                      <td className="py-1.5 pr-3 font-semibold">F{f.fila}</td>
+                      <td className="py-1.5 pr-3">{f.Tt} t</td>
+                      <td className="py-1.5 pr-3">{f.toron}</td>
+                      <td className="py-1.5 pr-3">{fmt(f.libre, 1)}</td>
+                      <CeldasSistema R={f.IGU} />
+                      <CeldasSistema R={f.IRS} />
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-text-muted">
+              Capacidad límite del bulbo = Σ π·Ds·qs·largo, con Ds = α·Dd (α según el suelo y el sistema de inyección). El
+              bulbo se alarga hasta que su capacidad iguala FS × tiro adoptado y se redondea a 0.5 m. El largo libre deja
+              el bulbo detrás de la cuña activa (45° + φ/2 desde el pie) con un margen de máx(1.5 m; 0.2·H). El alcance es
+              la distancia horizontal desde el tabique hasta el extremo del anclaje: sirve para ver cuánto se mete bajo el
+              vecino.
+            </p>
+            <button
+              type="button"
+              onClick={() => setVerPasosB((x) => !x)}
+              className="mt-4 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-text-muted hover:bg-surface-alt print:hidden"
+            >
+              {verPasosB ? "Ocultar memoria del bulbo" : "Ver memoria del bulbo"}
+            </button>
+            <pre
+              className={`mt-3 overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface-alt p-3 font-mono text-xs leading-relaxed text-text ${verPasosB ? "" : "hidden print:block"}`}
+            >
+              {bulbos.pasos.join("\n")}
+            </pre>
+          </Card>
+        )}
+
+        <p className="text-xs text-text-muted">Próxima etapa: planilla de impresión y cómputo.</p>
+
 
       </div>
     </MainLayout>
+  );
+}
+
+function SubCols() {
+  return (
+    <>
+      <th className="border-l border-border py-2 pl-3 pr-3 font-medium">Bulbo (m)</th>
+      <th className="py-2 pr-3 font-medium">Total (m)</th>
+      <th className="py-2 pr-3 font-medium">FS · alcance</th>
+    </>
+  );
+}
+
+function CeldasSistema({ R }: { R: ResultadoSistema }) {
+  return (
+    <>
+      <td className={`border-l border-border py-1.5 pl-3 pr-3 font-bold ${R.ok ? "text-primary" : "text-danger"}`}>
+        {R.ok ? fmt(R.Ls, 1) : "> 40"}
+      </td>
+      <td className="py-1.5 pr-3">{fmt(R.Ltotal, 1)}</td>
+      <td className="py-1.5 pr-3 text-xs text-text-muted">
+        FS {fmt(R.FSreal, 2)} · {fmt(R.xFin, 1)} m
+      </td>
+    </>
   );
 }

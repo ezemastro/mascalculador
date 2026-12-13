@@ -1,6 +1,7 @@
 // Estado inicial y normalización de datos guardados del formulario de submuración.
 import type { SubmuracionInput } from "./submuracion-calc";
 import { DISENO_INICIAL, type DisenoSubmuracion } from "./submuracion-diseno";
+import { BULBO_INICIAL, SUELOS, type BulboInput, type TipoSuelo } from "./submuracion-bulbo";
 
 export const SUBMURACION_INICIAL: SubmuracionInput = {
   H: 8.5,
@@ -31,6 +32,7 @@ export const SUBMURACION_INICIAL: SubmuracionInput = {
   napaDef: 4.7,
   gammaF: 1.6,
   diseno: DISENO_INICIAL,
+  bulbo: BULBO_INICIAL,
 };
 
 /** Normaliza datos guardados (o viejos) al formato actual. */
@@ -56,6 +58,7 @@ export function normalizarSubmuracion(d: Record<string, unknown>): SubmuracionIn
     napaDef: nOrNull(f.napaDef),
     gammaF: num(f.gammaF, 1.6),
     diseno: normalizarDiseno(f.diseno),
+    bulbo: normalizarBulbo(f.bulbo),
   };
 }
 
@@ -70,4 +73,30 @@ export function normalizarDiseno(v: unknown): DisenoSubmuracion {
       (out as Record<string, unknown>)[k] = x;
   }
   return out;
+}
+
+/** Completa los datos del bulbo con los valores por defecto. */
+export function normalizarBulbo(v: unknown): BulboInput {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const n = (x: unknown, d: number) => (typeof x === "number" && Number.isFinite(x) ? x : d);
+  const I = BULBO_INICIAL;
+  const est = Array.isArray(o.estratos)
+    ? (o.estratos as Record<string, unknown>[])
+        .filter((e) => e && typeof e === "object")
+        .map((e) => ({
+          hasta: n(e.hasta, 10),
+          tipo: (typeof e.tipo === "string" && e.tipo in SUELOS ? e.tipo : "limo") as TipoSuelo,
+          N: n(e.N, 10),
+          qsIGU: n(e.qsIGU, 100),
+          qsIRS: n(e.qsIRS, 200),
+        }))
+    : I.estratos;
+  return {
+    phi: n(o.phi, I.phi),
+    Dd: n(o.Dd, I.Dd),
+    FS: n(o.FS, I.FS),
+    libreMin: n(o.libreMin, I.libreMin),
+    bulboMin: n(o.bulboMin, I.bulboMin),
+    estratos: est,
+  };
 }
