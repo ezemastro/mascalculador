@@ -1,5 +1,6 @@
 // Estado inicial y normalización de datos guardados del formulario de submuración.
 import type { SubmuracionInput } from "./submuracion-calc";
+import { DISENO_INICIAL, type DisenoSubmuracion } from "./submuracion-diseno";
 
 export const SUBMURACION_INICIAL: SubmuracionInput = {
   H: 8.5,
@@ -29,6 +30,7 @@ export const SUBMURACION_INICIAL: SubmuracionInput = {
   qDef: 12,
   napaDef: 4.7,
   gammaF: 1.6,
+  diseno: DISENO_INICIAL,
 };
 
 /** Normaliza datos guardados (o viejos) al formato actual. */
@@ -53,6 +55,19 @@ export function normalizarSubmuracion(d: Record<string, unknown>): SubmuracionIn
     qDef: num(f.qDef, 0),
     napaDef: nOrNull(f.napaDef),
     gammaF: num(f.gammaF, 1.6),
+    diseno: normalizarDiseno(f.diseno),
   };
 }
 
+
+/** Completa los datos de dimensionado con los valores por defecto. */
+export function normalizarDiseno(v: unknown): DisenoSubmuracion {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const out = { ...DISENO_INICIAL };
+  for (const k of Object.keys(DISENO_INICIAL) as (keyof DisenoSubmuracion)[]) {
+    const x = o[k];
+    if (typeof x === typeof DISENO_INICIAL[k] && (typeof x !== "number" || Number.isFinite(x)))
+      (out as Record<string, unknown>)[k] = x;
+  }
+  return out;
+}

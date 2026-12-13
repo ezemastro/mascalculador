@@ -14,6 +14,8 @@ import {
   type Etapa,
   type SubmuracionInput,
 } from "../lib/submuracion-calc";
+import { disenarSubmuracion, type Verif } from "../lib/submuracion-diseno";
+import { normalizarDiseno } from "../lib/submuracion-form";
 
 interface LocationState {
   input: SubmuracionInput;
@@ -31,6 +33,17 @@ function Card({ title, children }: { title: React.ReactNode; children: React.Rea
       <h2 className="section-title mb-4">{title}</h2>
       {children}
     </section>
+  );
+}
+
+function FilaVerif({ v }: { v: Verif }) {
+  return (
+    <tr className="border-b border-border/60">
+      <td className="py-1.5 pr-3">{v.titulo}</td>
+      <td className="py-1.5 pr-3 text-xs text-text-muted">{v.detalle}</td>
+      <td className="py-1.5 pr-3">{v.ratio > 0 ? v.ratio.toFixed(2) : "—"}</td>
+      <td className={`py-1.5 pr-3 font-semibold ${v.ok ? "text-success" : "text-danger"}`}>{v.ok ? "Verifica" : "No verifica"}</td>
+    </tr>
   );
 }
 
@@ -68,6 +81,11 @@ export default function SubmuracionResults() {
       return { r: null, error: e instanceof Error ? e.message : String(e) };
     }
   }, [input]);
+  const dis = useMemo(
+    () => (input && r ? disenarSubmuracion(input, r, normalizarDiseno(input.diseno)) : null),
+    [input, r],
+  );
+  const [verPasos, setVerPasos] = useState(false);
 
   if (!input || !r) {
     return (
@@ -365,10 +383,116 @@ export default function SubmuracionResults() {
           </div>
         </Card>
 
+        {dis && (
+          <Card title="Dimensionado de hormigón armado">
+            {dis.avisos.length > 0 && (
+              <div className="mb-4 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-text">
+                <ul className="list-disc space-y-1 pl-5">
+                  {dis.avisos.map((a, i) => (
+                    <li key={i}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <h3 className="mb-2 text-sm font-semibold text-text">Armadura del tabique (e = {fmt(normalizarDiseno(input.diseno).e * 100, 0)} cm, d = {fmt(dis.d)} cm)</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Dato
+                label="Vertical cara excavación"
+                value={`Ø${dis.caraExc.barras.diam} c/${dis.caraExc.barras.sep}`}
+                sub={`Mu ${fmt(dis.caraExc.Mu)} kN·m/m · As ${fmt(dis.caraExc.AsReq, 2)} → ${fmt(dis.caraExc.barras.asProv, 2)} cm²/m`}
+              />
+              <Dato
+                label="Vertical cara suelo"
+                value={`Ø${dis.caraSuelo.barras.diam} c/${dis.caraSuelo.barras.sep}`}
+                sub={`Mu ${fmt(dis.caraSuelo.Mu)} kN·m/m · As ${fmt(dis.caraSuelo.AsReq, 2)} → ${fmt(dis.caraSuelo.barras.asProv, 2)} cm²/m`}
+              />
+              <Dato
+                label="Horizontal (cada cara)"
+                value={`Ø${dis.horizontal.diam} c/${dis.horizontal.sep}`}
+                sub="mínimo de retracción, fuera de las fajas"
+              />
+              <Dato
+                label="Zapata — transversal inferior"
+                value={`Ø${dis.zapata.barras.diam} c/${dis.zapata.barras.sep}`}
+                sub={`vuelo ${fmt(dis.zapata.vuelo, 2)} m · Mu ${fmt(dis.zapata.Mu)} kN·m/m`}
+              />
+            </div>
+            <p className="mt-2 text-xs text-text-muted">
+              La armadura vertical cubre el momento máximo de toda la envolvente (provisorio y definitivo). Se puede
+              reducir por tramos; por ahora se informa la máxima corrida.
+            </p>
+
+            <h3 className="mb-2 mt-5 text-sm font-semibold text-text">Fajas horizontales en las filas de anclajes</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full max-w-2xl text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-xs text-text-muted">
+                    <th className="py-2 pr-3 font-medium">Fila</th>
+                    <th className="py-2 pr-3 font-medium">z (m)</th>
+                    <th className="py-2 pr-3 font-medium">Mu = γ·R·s²/10 (kN·m)</th>
+                    <th className="py-2 pr-3 font-medium">As por cara (cm²)</th>
+                    <th className="py-2 pr-3 font-medium">Barras por cara</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dis.fajas.map((f) => (
+                    <tr key={f.fila} className="border-b border-border/60">
+                      <td className="py-1.5 pr-3 font-semibold">F{f.fila}</td>
+                      <td className="py-1.5 pr-3">{fmt(f.z, 2)}</td>
+                      <td className="py-1.5 pr-3">{fmt(f.Mu)}</td>
+                      <td className="py-1.5 pr-3">{fmt(f.AsReq, 2)}</td>
+                      <td className="py-1.5 pr-3 font-bold text-primary">
+                        {f.nBarras} Ø{f.diam}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-xs text-text-muted">
+              El tabique lleva el tiro de cada fila de un anclaje al otro como una viga horizontal continua de luz s, en una
+              faja de {fmt(normalizarDiseno(input.diseno).fajaH, 2)} m de alto centrada en la fila. Va en las dos caras: la
+              cara suelo sobre las placas y la cara excavación entre anclajes.
+            </p>
+
+            <h3 className="mb-2 mt-5 text-sm font-semibold text-text">Verificaciones</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-xs text-text-muted">
+                    <th className="py-2 pr-3 font-medium">Verificación</th>
+                    <th className="py-2 pr-3 font-medium">Detalle</th>
+                    <th className="py-2 pr-3 font-medium">Demanda / capacidad</th>
+                    <th className="py-2 pr-3 font-medium">Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dis.verificaciones.map((v, i) => (
+                    <FilaVerif key={i} v={v} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setVerPasos((x) => !x)}
+              className="mt-4 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-text-muted hover:bg-surface-alt print:hidden"
+            >
+              {verPasos ? "Ocultar memoria de cálculo" : "Ver memoria de cálculo"}
+            </button>
+            <pre
+              className={`mt-3 overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface-alt p-3 font-mono text-xs leading-relaxed text-text ${verPasos ? "" : "hidden print:block"}`}
+            >
+              {dis.pasos.join("\n")}
+            </pre>
+          </Card>
+        )}
+
         <p className="text-xs text-text-muted">
-          Próximas etapas: armadura del tabique (flexión en ambas caras y corte), punzonado de la placa de anclaje y
-          zapata (ancho y deslizamiento).
+          Próximas etapas: bulbo de los anclajes, planilla de impresión y cómputo.
         </p>
+
       </div>
     </MainLayout>
   );

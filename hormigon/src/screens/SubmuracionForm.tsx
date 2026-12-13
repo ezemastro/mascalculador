@@ -24,7 +24,8 @@ import {
   type PuntoEmpuje,
   type SubmuracionInput,
 } from "../lib/submuracion-calc";
-import { SUBMURACION_INICIAL, normalizarSubmuracion } from "../lib/submuracion-form";
+import { SUBMURACION_INICIAL, normalizarSubmuracion, normalizarDiseno } from "../lib/submuracion-form";
+import { validarDiseno, type DisenoSubmuracion } from "../lib/submuracion-diseno";
 
 const LAST_KEY = key("concrete", "last_submuracion_form");
 
@@ -247,6 +248,10 @@ export default function SubmuracionForm() {
     saveLast(state);
   }, [state]);
 
+  const dis = normalizarDiseno(state.diseno);
+  const updD = <K extends keyof DisenoSubmuracion>(k: K, v: DisenoSubmuracion[K]) =>
+    setState((prev) => ({ ...prev, diseno: { ...normalizarDiseno(prev.diseno), [k]: v } }));
+
   const upd = <K extends keyof SubmuracionInput>(k: K, v: SubmuracionInput[K]) =>
     setState((prev) => ({ ...prev, [k]: v }));
 
@@ -309,7 +314,7 @@ export default function SubmuracionForm() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const input = datos();
-    const err = validarSubmuracion(input);
+    const err = validarSubmuracion(input) ?? validarDiseno(normalizarDiseno(input.diseno));
     if (err) {
       alert(err);
       return;
@@ -488,6 +493,54 @@ export default function SubmuracionForm() {
               Incluí la losa de planta baja (o la viga de coronamiento) y la platea o losa de fondo. El pie del tabique
               en z = H se agrega solo como apoyo.
             </p>
+          </Section>
+
+          <Section title="Tabique y zapata (dimensionado)" hint="hormigón armado — CIRSOC 201">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label="Espesor del tabique (m)">
+                <NumInput value={dis.e} onChange={(v) => updD("e", v ?? 0)} />
+              </Field>
+              <Field label="Recubrimiento (mm)">
+                <NumInput value={dis.rec} onChange={(v) => updD("rec", v ?? 0)} />
+              </Field>
+              <Field label="f'c (MPa)">
+                <NumInput value={dis.fc} onChange={(v) => updD("fc", v ?? 0)} />
+              </Field>
+              <Field label="fy (MPa)">
+                <NumInput value={dis.fy} onChange={(v) => updD("fy", v ?? 0)} />
+              </Field>
+              <Field label="Placa de anclaje — lado (cm)" hint="placa cuadrada apoyada sobre el tabique">
+                <NumInput value={dis.placa} onChange={(v) => updD("placa", v ?? 0)} />
+              </Field>
+              <Field label="Faja horizontal en cada fila (m)" hint="altura de tabique que reparte el tiro entre anclajes">
+                <NumInput value={dis.fajaH} onChange={(v) => updD("fajaH", v ?? 0)} />
+              </Field>
+              <Field label="Carga vertical sobre el tabique (kN/m)" hint="servicio — medianera vecina que se submura (0 si no hay)">
+                <NumInput value={dis.Nsup} onChange={(v) => updD("Nsup", v ?? 0)} />
+              </Field>
+              <div className="hidden lg:block" />
+              <Field label="Zapata — ancho B (m)" hint="desde la medianera hacia la excavación">
+                <NumInput value={dis.B} onChange={(v) => updD("B", v ?? 0)} />
+              </Field>
+              <Field label="Zapata — altura (m)">
+                <NumInput value={dis.Hz} onChange={(v) => updD("Hz", v ?? 0)} />
+              </Field>
+              <Field label="σ admisible (kg/cm²)">
+                <NumInput value={dis.sigmaAdm} onChange={(v) => updD("sigmaAdm", v ?? 0)} />
+              </Field>
+              <Field label="Fricción zapata-suelo μ" hint="≈ tg φ (0.40 a 0.55)">
+                <NumInput value={dis.mu} onChange={(v) => updD("mu", v ?? 0)} />
+              </Field>
+              <Field label="FS al deslizamiento">
+                <NumInput value={dis.FSdesl} onChange={(v) => updD("FSdesl", v ?? 0)} />
+              </Field>
+              <Field label="Pie en el definitivo" hint="si la platea o el contrapiso llegan contra la zapata, toman el empuje del pie">
+                <select value={dis.pieTrabadoDef ? "si" : "no"} onChange={(e) => updD("pieTrabadoDef", e.target.value === "si")}>
+                  <option value="si">Trabado por platea / contrapiso</option>
+                  <option value="no">Solo fricción de la zapata</option>
+                </select>
+              </Field>
+            </div>
           </Section>
 
           <Section title="Empuje — estado provisorio" hint="valores de servicio del estudio de suelos">
