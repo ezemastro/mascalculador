@@ -539,7 +539,9 @@ export default function SubmuracionForm() {
               <Field label="Carga vertical sobre el tabique (kN/m)" hint="servicio — medianera vecina que se submura (0 si no hay)">
                 <NumInput value={dis.Nsup} onChange={(v) => updD("Nsup", v ?? 0)} />
               </Field>
-              <div className="hidden lg:block" />
+              <Field label="Largo del tramo (m)" hint="para el cómputo de materiales y de anclajes">
+                <NumInput value={dis.largo} onChange={(v) => updD("largo", v ?? 0)} />
+              </Field>
               <Field label="Zapata — ancho B (m)" hint="desde la medianera hacia la excavación">
                 <NumInput value={dis.B} onChange={(v) => updD("B", v ?? 0)} />
               </Field>

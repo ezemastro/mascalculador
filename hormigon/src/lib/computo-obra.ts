@@ -34,6 +34,11 @@ import { CONCRETE_DENSITY } from "./constants";
 import type { BaseInput, BaseResult } from "./bases-calc";
 import { designTronco, type TroncoAdopcion } from "./tronco-calc";
 import type { MuroInput, MuroResult } from "./muro-calc";
+import { calcularSubmuracion } from "./submuracion-calc";
+import { disenarSubmuracion } from "./submuracion-diseno";
+import { calcularBulbos } from "./submuracion-bulbo";
+import { computarSubmuracion } from "./submuracion-computo";
+import { normalizarSubmuracion, normalizarDiseno, normalizarBulbo } from "./submuracion-form";
 import {
   getSavedBeams,
   getSavedSlabs,
@@ -507,6 +512,19 @@ export function computoMuroFromSave(save: SavedBeam): Computo | null {
   });
 }
 
+// ---- Submuraciones desde guardado (tramo completo, largo cargado) ----
+
+export function computoSubmuracionFromSave(save: SavedBeam): Computo | null {
+  const input = normalizarSubmuracion(save.data as Record<string, unknown>);
+  if (!(input.H > 0) || input.anclajes.length === 0) return null;
+  const r = calcularSubmuracion(input);
+  const D = normalizarDiseno(input.diseno);
+  const B = normalizarBulbo(input.bulbo);
+  const dis = disenarSubmuracion(input, r, D);
+  const bul = calcularBulbos(input, r, B);
+  return computarSubmuracion(input, r, D, dis, B, bul).computo;
+}
+
 // ---- Apoyos de losas (solo acero) ----
 
 interface SlabDims {
@@ -609,7 +627,7 @@ export function computoApoyosObra(): ApoyosComputo {
 // ---- Agregado por obra ----
 
 export interface FamiliaComputo {
-  key: "losas" | "vigas" | "columnas" | "bases" | "muros" | "apoyos";
+  key: "losas" | "vigas" | "columnas" | "bases" | "muros" | "submuraciones" | "apoyos";
   label: string;
   computo: Computo;
   /** Elementos guardados que no se pudieron computar. */
@@ -655,6 +673,7 @@ export function computoObraActiva(): ComputoObraResult {
     ),
     familia("bases", "Bases", getSavedBeams("bases"), computoBaseFromSave),
     familia("muros", "Muros", getSavedBeams("muro"), computoMuroFromSave),
+    familia("submuraciones", "Submuraciones", getSavedBeams("submuracion"), computoSubmuracionFromSave),
   ];
   const ap = computoApoyosObra();
   familias.push({

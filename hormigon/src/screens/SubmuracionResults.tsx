@@ -16,7 +16,9 @@ import {
 } from "../lib/submuracion-calc";
 import { disenarSubmuracion, type Verif } from "../lib/submuracion-diseno";
 import { normalizarDiseno, normalizarBulbo } from "../lib/submuracion-form";
-import { calcularBulbos, type ResultadoSistema } from "../lib/submuracion-bulbo";
+import { calcularBulbos, CORDONES, SUELOS, type ResultadoSistema } from "../lib/submuracion-bulbo";
+import { computarSubmuracion, COLA_TESADO } from "../lib/submuracion-computo";
+import ComputoSection from "../components/ComputoSection";
 
 interface LocationState {
   input: SubmuracionInput;
@@ -92,6 +94,13 @@ export default function SubmuracionResults() {
     [input, r],
   );
   const [verPasosB, setVerPasosB] = useState(false);
+  const comp = useMemo(
+    () =>
+      input && r && dis && bulbos
+        ? computarSubmuracion(input, r, normalizarDiseno(input.diseno), dis, normalizarBulbo(input.bulbo), bulbos)
+        : null,
+    [input, r, dis, bulbos],
+  );
 
   if (!input || !r) {
     return (
@@ -176,6 +185,66 @@ export default function SubmuracionResults() {
           }
         />
 
+        <section className="hidden rounded-xl border border-border bg-surface p-5 print:block">
+          <h2 className="section-title mb-3">Datos</h2>
+          <div className="grid grid-cols-2 gap-x-8 gap-y-1 text-xs text-text">
+            <p>
+              Fondo de excavación H = {fmt(H, 2)} m · sobreexcavación {fmt(input.sobreexc, 2)} m · fondo de etapas{" "}
+              {input.apoyoFondoEtapas ? "apoyado en el suelo" : "libre"} · γ = {fmt(input.gammaF, 2)}
+            </p>
+            <p>
+              Anclajes:{" "}
+              {input.anclajes
+                .map((a, i) => `F${i + 1} z ${fmt(a.z, 2)} m, s ${fmt(a.s, 2)} m, ${fmt(a.alpha, 0)}°`)
+                .join(" · ")}
+            </p>
+            <p>
+              Empuje provisorio (z m → p kN/m²):{" "}
+              {input.empProv.map((p) => `${fmt(p.z, 2)}→${fmt(p.p)}`).join(", ")} · sobrecarga {fmt(input.qProv)} kN/m²
+              · napa {input.napaProv === null ? "no" : `${fmt(input.napaProv, 2)} m`}
+            </p>
+            <p>
+              Empuje definitivo:{" "}
+              {input.empDef.length
+                ? input.empDef.map((p) => `${fmt(p.z, 2)}→${fmt(p.p)}`).join(", ")
+                : "igual al provisorio"}{" "}
+              × {fmt(input.factorDef, 2)} · sobrecarga {fmt(input.qDef)} kN/m² · napa{" "}
+              {input.napaDef === null ? "no" : `${fmt(input.napaDef, 2)} m`} · losas en{" "}
+              {input.losas.map((z) => fmt(z, 2)).join(" / ")} m
+            </p>
+            {(() => {
+              const D = normalizarDiseno(input.diseno);
+              const B = normalizarBulbo(input.bulbo);
+              return (
+                <>
+                  <p>
+                    Tabique e = {fmt(D.e * 100, 0)} cm, rec. {fmt(D.rec, 0)} mm · f&apos;c {fmt(D.fc, 0)} MPa · fy{" "}
+                    {fmt(D.fy, 0)} MPa · placa {fmt(D.placa, 0)}×{fmt(D.placa, 0)} cm · faja {fmt(D.fajaH, 2)} m ·
+                    carga vertical {fmt(D.Nsup)} kN/m
+                  </p>
+                  <p>
+                    Zapata B = {fmt(D.B, 2)} m × h {fmt(D.Hz, 2)} m · σ adm {fmt(D.sigmaAdm, 2)} kg/cm² · μ {fmt(D.mu, 2)} ·
+                    FS desl. {fmt(D.FSdesl, 2)} · largo del tramo {fmt(D.largo, 2)} m
+                  </p>
+                  <p>
+                    Bulbo: perforación Ø {fmt(B.Dd * 100, 0)} cm · FS {fmt(B.FS, 2)} · φ {fmt(B.phi, 0)}° · margen{" "}
+                    {fmt(B.margen, 2)} m · cordón {CORDONES[B.cordon].nombre}, {fmt(B.cargaCordon, 1)} t
+                  </p>
+                  <p>
+                    Estratos:{" "}
+                    {B.estratos
+                      .map(
+                        (e) =>
+                          `hasta ${fmt(e.hasta, 1)} m ${SUELOS[e.tipo].nombre} N ${e.N} (qs ${fmt(e.qsIGU, 0)}/${fmt(e.qsIRS, 0)} kPa, α ${fmt(e.aIGU, 2)}/${fmt(e.aIRS, 2)})`,
+                      )
+                      .join(" · ")}
+                  </p>
+                </>
+              );
+            })()}
+          </div>
+        </section>
+
         {r.avisos.length > 0 && (
           <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm text-text">
             <ul className="list-disc space-y-1 pl-5">
@@ -252,6 +321,7 @@ export default function SubmuracionResults() {
         </Card>
 
         <Card title="Diagramas">
+          <div className="print:hidden">
           <div className="mb-4 flex flex-wrap gap-2">
             {tabs.map((t) => (
               <button
@@ -378,6 +448,76 @@ export default function SubmuracionResults() {
               </div>
             </>
           )}
+          </div>
+          <div className="hidden print:block">
+            {r.etapas.map((e) => (
+              <div key={e.id} className="mb-4 break-inside-avoid">
+                <p className="mb-2 text-sm font-semibold text-text">{e.nombre}</p>
+                <div className="grid grid-cols-3 gap-2">
+                  <SubmuracionSketch
+                    H={H}
+                    anclajes={input.anclajes}
+                    losas={input.losas}
+                    diag={e.estado === "definitivo" ? diagDef : diagProv}
+                    modo={e.estado}
+                    excavacion={e.L}
+                    activos={e.apoyos.filter((a) => a.tipo === "anclaje").length}
+                    maxW={240}
+                  />
+                  <EsfuerzoDiagram
+                    H={H}
+                    titulo="Momento (kN·m/m)"
+                    unidad="mayorado"
+                    marcas={input.anclajes.map((a, i) => ({ z: a.z, label: `F${i + 1}` }))}
+                    curvas={[{ z: e.z, v: e.M, color: "var(--color-primary)" }]}
+                    maxW={240}
+                  />
+                  <EsfuerzoDiagram
+                    H={H}
+                    titulo="Corte (kN/m)"
+                    unidad="mayorado"
+                    marcas={input.anclajes.map((a, i) => ({ z: a.z, label: `F${i + 1}` }))}
+                    curvas={[{ z: e.z, v: e.V, color: "var(--color-brand)" }]}
+                    maxW={240}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-text-muted">
+                  Reacciones (servicio, kN/m):{" "}
+                  {e.apoyos
+                    .map(
+                      (a) =>
+                        `${a.tipo === "anclaje" ? `F${a.idx + 1}` : a.tipo === "losa" ? `L${a.idx + 1}` : a.tipo === "fondo" ? "fondo" : "pie"} ${fmt(a.R)}`,
+                    )
+                    .join(" · ")}
+                </p>
+              </div>
+            ))}
+            <div className="break-inside-avoid">
+              <p className="mb-2 text-sm font-semibold text-text">Envolvente de todas las etapas</p>
+              <div className="grid grid-cols-2 gap-2">
+                <EsfuerzoDiagram
+                  H={H}
+                  titulo="Envolvente de momentos (kN·m/m)"
+                  unidad="mayorado"
+                  nota="+ cara excavación / − cara suelo"
+                  marcas={input.anclajes.map((a, i) => ({ z: a.z, label: `F${i + 1}` }))}
+                  curvas={[
+                    { z: r.envolvente.z, v: r.envolvente.Mpos, color: "var(--color-primary)" },
+                    { z: r.envolvente.z, v: r.envolvente.Mneg, color: "var(--color-danger)" },
+                  ]}
+                  maxW={300}
+                />
+                <EsfuerzoDiagram
+                  H={H}
+                  titulo="Envolvente de corte |V| (kN/m)"
+                  unidad="mayorado"
+                  marcas={input.anclajes.map((a, i) => ({ z: a.z, label: `F${i + 1}` }))}
+                  curvas={[{ z: r.envolvente.z, v: r.envolvente.V, color: "var(--color-brand)" }]}
+                  maxW={300}
+                />
+              </div>
+            </div>
+          </div>
         </Card>
 
         <Card title="Reacciones del estado definitivo sobre las losas (servicio)">
@@ -487,11 +627,11 @@ export default function SubmuracionResults() {
             >
               {verPasos ? "Ocultar memoria de cálculo" : "Ver memoria de cálculo"}
             </button>
-            <pre
+            <div
               className={`mt-3 overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface-alt p-3 font-mono text-xs leading-relaxed text-text ${verPasos ? "" : "hidden print:block"}`}
             >
               {dis.pasos.join("\n")}
-            </pre>
+            </div>
           </Card>
         )}
 
@@ -553,15 +693,69 @@ export default function SubmuracionResults() {
             >
               {verPasosB ? "Ocultar memoria del bulbo" : "Ver memoria del bulbo"}
             </button>
-            <pre
+            <div
               className={`mt-3 overflow-x-auto whitespace-pre-wrap rounded-lg bg-surface-alt p-3 font-mono text-xs leading-relaxed text-text ${verPasosB ? "" : "hidden print:block"}`}
             >
               {bulbos.pasos.join("\n")}
-            </pre>
+            </div>
           </Card>
         )}
 
-        <p className="text-xs text-text-muted">Próxima etapa: planilla de impresión y cómputo.</p>
+        {comp && (
+          <>
+            <ComputoSection
+              computo={comp.computo}
+              title={`Cómputo de materiales — tramo de ${fmt(comp.L, 2)} m`}
+              note="Verticales de ambas caras de largo H + altura de zapata; horizontales mínimas de ambas caras; fajas de las filas en las dos caras; zapata: transversales y longitudinales de reparto Ø10 c/20."
+            />
+            <Card title={`Cómputo de anclajes — tramo de ${fmt(comp.L, 2)} m`}>
+              <div className="overflow-x-auto">
+                <table className="w-full max-w-3xl text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs text-text-muted">
+                      <th className="py-2 pr-3 font-medium">Fila</th>
+                      <th className="py-2 pr-3 font-medium">Cantidad</th>
+                      <th className="py-2 pr-3 font-medium">Cordones c/u</th>
+                      <th className="py-2 pr-3 font-medium">Largo IGU (m)</th>
+                      <th className="py-2 pr-3 font-medium">Largo IRS (m)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {comp.anclajes.map((a) => (
+                      <tr key={a.fila} className="border-b border-border/60">
+                        <td className="py-1.5 pr-3 font-semibold">F{a.fila}</td>
+                        <td className="py-1.5 pr-3">{a.cantidad}</td>
+                        <td className="py-1.5 pr-3">
+                          {a.cordones} {comp.tipoCordon}
+                        </td>
+                        <td className="py-1.5 pr-3">{fmt(a.largoIGU, 1)}</td>
+                        <td className="py-1.5 pr-3">{fmt(a.largoIRS, 1)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <Dato label="Anclajes (placas)" value={`${comp.totAnclajes}`} sub="cantidad total en el tramo" />
+                <Dato
+                  label="Perforación"
+                  value={`IGU ${fmt(comp.perfIGU, 0)} m`}
+                  sub={`IRS ${fmt(comp.perfIRS, 0)} m`}
+                />
+                <Dato
+                  label={`Cordón ${comp.tipoCordon}`}
+                  value={`IGU ${fmt(comp.cordonIGU, 0)} m`}
+                  sub={`IRS ${fmt(comp.cordonIRS, 0)} m · incluye ${fmt(COLA_TESADO, 1)} m de cola por cordón para tesar`}
+                />
+              </div>
+              <p className="mt-3 text-xs text-text-muted">
+                Cantidad por fila = largo del tramo ÷ separación, redondeado hacia arriba. Largo de cada anclaje = libre +
+                bulbo, según el sistema de inyección.
+              </p>
+            </Card>
+          </>
+        )}
+
 
 
       </div>

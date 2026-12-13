@@ -30,6 +30,7 @@ export interface DisenoSubmuracion {
   mu: number; // coeficiente de fricción zapata-suelo
   FSdesl: number; // factor de seguridad al deslizamiento
   pieTrabadoDef: boolean; // en el definitivo la platea / contrapiso traba el pie
+  largo: number; // m — largo del tramo de submuración (para el cómputo)
 }
 
 export const DISENO_INICIAL: DisenoSubmuracion = {
@@ -46,6 +47,7 @@ export const DISENO_INICIAL: DisenoSubmuracion = {
   mu: 0.45,
   FSdesl: 1.5,
   pieTrabadoDef: true,
+  largo: 10,
 };
 
 export interface Barras {

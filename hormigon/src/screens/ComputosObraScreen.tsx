@@ -15,6 +15,8 @@ const NOTAS: Record<FamiliaComputo["key"], string> = {
     "Hormigón incluye viga de fundación / vigas de equilibrio. Armadura según la propuesta del diseño (la adopción manual de la pantalla no se guarda).",
   muros:
     "Por metro lineal. Hormigón = tabique + zapata. Armadura según la propuesta del diseño (verticales y horizontales del tabique; transversales y longitudinales de la zapata).",
+  submuraciones:
+    "Tramo completo con el largo cargado en cada submuración. Hormigón = tabique + zapata. Acero: verticales y horizontales de ambas caras, fajas de las filas de anclajes y zapata. Los anclajes (perforación y cordón) se ven en la hoja de cada submuración.",
   apoyos:
     "Solo acero: el hormigón ya computa en las losas. Largo = 1/3 de la luz de cada losa que apoya (borde compartido: 1/3 de luz por losa); cantidad según la menor luz perpendicular entre las losas del apoyo, una barra más por borde.",
 };
