@@ -20,6 +20,7 @@ import { DecimalInput } from "@mascalculador/shared";
 import { hasSlabDL, slabReactionToBeamLoad } from "../lib/slab-to-beam";
 import type { SlabEdge } from "../lib/slab-to-beam";
 import { CONCRETE_DENSITY } from "../lib/constants";
+import type { DetalleOpciones } from "../components/VigaDetalle";
 
 interface ConcreteLoad {
   id: string;
@@ -74,6 +75,8 @@ export interface ConcreteState {
   sustainedPct?: number;
   timeFactor?: number;
   ieMethod?: "branson" | "bischoff";
+  // Detallado y planilla de doblado
+  detalle?: DetalleOpciones;
   // Viga placa (CIRSOC 201-05 Art. 8.10): T (losa a ambos lados) o L.
   // hf: espesor de losa; clearLeft/clearRight: separación libre (mm) entre la
   // cara del nervio y la cara del alma vecina, a cada lado.
@@ -831,6 +834,7 @@ export default function ConcreteForm() {
               sustainedPct: state.sustainedPct,
               timeFactor: state.timeFactor,
               ieMethod: state.ieMethod,
+              detalle: state.detalle,
             }
           : {}),
       } as ConcreteState,
@@ -923,6 +927,7 @@ export default function ConcreteForm() {
             sustainedPct: d.sustainedPct,
             timeFactor: d.timeFactor,
             ieMethod: d.ieMethod,
+            detalle: d.detalle,
           };
         }}
       />

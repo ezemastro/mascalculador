@@ -146,7 +146,7 @@ function addStirrupZone(
   acc.bar(diam, count, per / 1000);
 }
 
-function kgPerM(diam: number): number {
+export function kgPerM(diam: number): number {
   return ((Math.PI * diam * diam) / 4) * STEEL_KG_PER_MM2_M;
 }
 

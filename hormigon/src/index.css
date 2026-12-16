@@ -225,6 +225,7 @@ button:focus-visible {
 @media print {
   :root {
     color-scheme: light;
+    background-color: #ffffff;
     --color-surface: #ffffff;
     --color-surface-alt: #f5f6f8;
     --color-border: #c8ccd4;
@@ -276,6 +277,16 @@ button:focus-visible {
   h2,
   h3 {
     break-after: avoid;
+  }
+
+  /* "Imprimir detalle": solo el detallado de la viga y la planilla de doblado */
+  body.printing-detalle :has(> .detalle-viga) > :not(.detalle-viga),
+  body.printing-detalle .detalle-avisos {
+    display: none !important;
+  }
+
+  body.printing-detalle .detalle-viga > section:first-child {
+    break-before: auto;
   }
 }
 

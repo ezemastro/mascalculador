@@ -16,6 +16,7 @@ import { CONCRETE_DENSITY } from "../lib/constants";
 import { calculateBeamEnvelope } from "../lib/beam-envelope";
 import { computoViga } from "../lib/computo";
 import ComputoSection from "../components/ComputoSection";
+import VigaDetalle, { type DetalleOpciones } from "../components/VigaDetalle";
 import type { ConcreteState } from "./ConcreteForm";
 
 function sanitizeDecimal(val: string): string {
@@ -235,6 +236,9 @@ export default function ConcreteResults() {
   const [ieMethod] = useState<"branson" | "bischoff">(
     s?.ieMethod ?? "branson",
   );
+
+  // ---- Detallado y planilla de doblado ----
+  const [detalle, setDetalle] = useState<DetalleOpciones>(s?.detalle ?? {});
 
   // ---- Memoización (antes del early return: orden de hooks estable) ----
   // Payload estable para la envolvente
@@ -463,6 +467,7 @@ export default function ConcreteResults() {
       sustainedPct,
       timeFactor,
       ieMethod,
+      detalle,
     }),
     [
       s,
@@ -481,8 +486,60 @@ export default function ConcreteResults() {
       sustainedPct,
       timeFactor,
       ieMethod,
+      detalle,
     ],
   );
+
+  // Datos para el detallado: barras adoptadas + envolvente
+  const datosDetalle = useMemo(() => {
+    if (!s || !envelope || !spanResults) return null;
+    return {
+      spans: s.spans,
+      supportTypes: s.supportTypes,
+      supportWidths: ensure(supportWidths, nSupports, 300),
+      bw: s.bw,
+      h: s.h,
+      cover: s.cover,
+      fc: s.fc,
+      fy: s.fy,
+      barQty: ensure(barQty, nSpans, 3),
+      barDiam: ensure(barDiam, nSpans, 16),
+      compBarQty: ensure(compBarQty, nSpans, 2),
+      compBarDiam: ensure(compBarDiam, nSpans, 6),
+      supBarQty: ensure(supBarQty, nSupports, 2),
+      supBarDiam: ensure(supBarDiam, nSupports, 6),
+      designSupportIdx: s.supportTypes
+        .map((_t, i) => i)
+        .filter(
+          (i) =>
+            s.supportTypes[i] !== "free" &&
+            (envelope.supportMuNeg[i] ?? 0) > 1e-6,
+        ),
+      stirrupLegs: ensure(stirrupLegs, nSpans, 2),
+      stirrupDiam: ensure(stirrupDiam, nSpans, 8),
+      stirrupSpacing: ensure(stirrupSpacing, nSpans, 200),
+      momentNeg: envelope.momentNeg,
+      supportMuNeg: envelope.supportMuNeg,
+      spanVu: envelope.spanVu,
+      spanAspReq: spanResults.map((r) => r.crReq.AspReq),
+    };
+  }, [
+    s,
+    envelope,
+    spanResults,
+    nSpans,
+    nSupports,
+    supportWidths,
+    barQty,
+    barDiam,
+    compBarQty,
+    compBarDiam,
+    supBarQty,
+    supBarDiam,
+    stirrupLegs,
+    stirrupDiam,
+    stirrupSpacing,
+  ]);
 
   if (!s) {
     return (
@@ -661,6 +718,7 @@ export default function ConcreteResults() {
                     sustainedPct,
                     timeFactor,
                     ieMethod,
+                    detalle,
                   },
                 })
               }
@@ -1538,6 +1596,15 @@ export default function ConcreteResults() {
           {defl.bischoff.steps.join("\n")}
         </pre>
       </section>
+
+      {datosDetalle && (
+        <VigaDetalle
+          nombre={savedName}
+          datos={datosDetalle}
+          opciones={detalle}
+          onOpciones={setDetalle}
+        />
+      )}
 
       <ComputoSection
         computo={computo}
