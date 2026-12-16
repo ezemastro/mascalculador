@@ -14,6 +14,8 @@ import { saveBeam, updateSave } from "../lib/storage";
 import { pickObraIfNeeded } from "../components/ObraPicker";
 import { computoColumna } from "../lib/computo";
 import ComputoSection from "../components/ComputoSection";
+import ColumnaDetalle from "../components/ColumnaDetalle";
+import type { DetalleColumnaOpciones } from "../lib/columna-detalle";
 
 /** Stepper control: +/- buttons with a label. */
 function StepperInput({
@@ -162,6 +164,10 @@ function RCColumnResultsInner({ state }: { state: RCColumnState }) {
     state.sStirrup ?? resultBase.sStirrup,
   );
 
+  const [detalle, setDetalle] = useState<DetalleColumnaOpciones>(
+    state.detalle ?? {},
+  );
+
   function resetStirrups() {
     setPhiStirrup(result.phiStirrup);
     setSStirrup(result.sStirrup);
@@ -286,6 +292,7 @@ function RCColumnResultsInner({ state }: { state: RCColumnState }) {
       dbCarasY,
       phiStirrup,
       sStirrup,
+      detalle,
     }),
     [
       fc,
@@ -315,6 +322,7 @@ function RCColumnResultsInner({ state }: { state: RCColumnState }) {
       dbCarasY,
       phiStirrup,
       sStirrup,
+      detalle,
     ],
   );
 
@@ -382,6 +390,7 @@ function RCColumnResultsInner({ state }: { state: RCColumnState }) {
                     dbCarasY,
                     phiStirrup,
                     sStirrup,
+                    detalle,
                   },
                 })
               }
@@ -987,6 +996,31 @@ function RCColumnResultsInner({ state }: { state: RCColumnState }) {
           {result.steps.join("\n")}
         </pre>
       </section>
+
+      <ColumnaDetalle
+        nombre={savedName}
+        datos={{
+          cx: result.Cx * 10,
+          cy: result.Cy * 10,
+          lu: lu * 1000,
+          fc,
+          fy,
+          nEsquinas,
+          nCarasX,
+          nCarasY,
+          dbEsquinas,
+          dbCarasX,
+          dbCarasY,
+          phiEstribo: phiStirrup,
+          sEstribo: sStirrup * 10,
+          Pu: result.Pu,
+          MuX: result.dirX.Mu,
+          MuY: result.dirY.Mu,
+          biaxial: result.biaxial !== null,
+        }}
+        opciones={detalle}
+        onOpciones={setDetalle}
+      />
 
       <ComputoSection
         computo={computoColumna({

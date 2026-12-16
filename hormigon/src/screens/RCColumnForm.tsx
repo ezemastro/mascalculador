@@ -1,3 +1,4 @@
+import type { DetalleColumnaOpciones } from "../lib/columna-detalle";
 import { useState, useEffect, useRef, useMemo } from "react";
 import ScreenHeader from "../components/ScreenHeader";
 import { useLocation, useNavigate } from "react-router";
@@ -58,6 +59,8 @@ export interface RCColumnState {
   phiStirrup?: number;
   /** Separación de estribo adoptada (cm). */
   sStirrup?: number;
+  /** Opciones del detallado de armaduras. */
+  detalle?: DetalleColumnaOpciones;
   /** Id del guardado cargado, si viene de uno existente */
   loadedSaveId?: string | null;
   loadedSaveName?: string | null;
@@ -291,6 +294,9 @@ export default function RCColumnForm() {
     state?.phiStirrup,
   );
   const [sStirrup, setSStirrup] = useState<number | undefined>(state?.sStirrup);
+  const [detalle, setDetalle] = useState<DetalleColumnaOpciones | undefined>(
+    state?.detalle,
+  );
 
   // Armado longitudinal adoptado (viene de resultados al pulsar "Volver" o de
   // un guardado cargado). La edición se hace en Resultados; el formulario solo
@@ -679,6 +685,7 @@ export default function RCColumnForm() {
       dbCarasY,
       phiStirrup,
       sStirrup,
+      detalle,
     };
 
     if (loadedSaveId) {
@@ -820,6 +827,7 @@ export default function RCColumnForm() {
         }),
       );
     }
+    setDetalle(d.detalle as DetalleColumnaOpciones | undefined);
     // Estribos y armado longitudinal adoptados (pantalla de resultados).
     if (typeof d.phiStirrup === "number") setPhiStirrup(d.phiStirrup);
     if (typeof d.sStirrup === "number") setSStirrup(d.sStirrup);
@@ -952,6 +960,7 @@ export default function RCColumnForm() {
       dbCarasY,
       phiStirrup,
       sStirrup,
+      detalle,
     };
     navigate("/rc-column-results", { state: rcState });
   }
