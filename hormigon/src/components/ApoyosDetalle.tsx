@@ -4,6 +4,7 @@ import { Espacio } from "../lib/dxf";
 import {
   detallarApoyos,
   dibujarApoyo,
+  dibujarApoyoPlanta,
   type ApoyoInput,
 } from "../lib/losa-detalle";
 import { armarDxf, descargarDxf } from "../lib/planilla-dxf";
@@ -27,10 +28,11 @@ export default function ApoyosDetalle({
     const e = new Espacio();
     let dy = 0;
     for (const a of det.apoyos) {
-      const d = dibujarApoyo(a, 5);
-      const [, y0, , y1] = d.extension();
-      aEspacio(d, e, dy - y1);
-      dy -= y1 - y0 + 40;
+      for (const d of [dibujarApoyoPlanta(a, 10), dibujarApoyo(a, 5)]) {
+        const [, y0, , y1] = d.extension();
+        aEspacio(d, e, dy - y1);
+        dy -= y1 - y0 + 60;
+      }
     }
     descargarDxf(
       "Apoyos de losas",
@@ -62,15 +64,26 @@ export default function ApoyosDetalle({
         {det.apoyos.map((a) => (
           <div
             key={a.input.nombre}
-            className="overflow-x-auto break-inside-avoid"
+            className="flex flex-col gap-4 overflow-x-auto break-inside-avoid"
           >
-            <DibujoSvg dibujo={dibujarApoyo(a)} titulo={a.input.nombre} />
+            <DibujoSvg
+              dibujo={dibujarApoyoPlanta(a)}
+              titulo={`Planta ${a.input.nombre}`}
+              className="mx-auto w-full min-w-[480px] max-h-[640px] print:min-w-0 print:max-h-[13cm]"
+            />
+            <DibujoSvg
+              dibujo={dibujarApoyo(a)}
+              titulo={`Corte ${a.input.nombre}`}
+              className="mx-auto w-full min-w-[480px] max-h-[360px] print:min-w-0 print:max-h-[7cm]"
+            />
           </div>
         ))}
       </div>
       <p className="text-xs text-text-muted mt-2">
-        Medidas en cm. En los apoyos de bordes superior e inferior, la losa de
-        abajo en planta se dibuja a la izquierda.
+        Medidas en cm. En planta, la barra con número es la adicional del apoyo;
+        las otras son las que cada losa levanta, rebatidas, y están en la
+        planilla de esa losa. En los cortes de apoyos entre una losa de arriba y
+        una de abajo, la de abajo está a la izquierda.
       </p>
     </DetalleMarco>
   );

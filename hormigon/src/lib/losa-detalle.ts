@@ -4,8 +4,11 @@
 // Criterios:
 // - El cálculo de apoyos cuenta el 50 % de la armadura de tramo de cada losa
 //   como "barras dobladas": en la dirección que trabaja, una barra de cada dos
-//   se levanta a 45° en cada borde continuo, a ln/4 de la cara, y sigue arriba
-//   dentro de la losa vecina 1/3 de la mayor luz libre (no menos que ld).
+//   se levanta a 45° en los dos extremos y la otra va derecha. En un borde
+//   continuo se levanta a ln/4 de la cara y sigue arriba dentro de la losa
+//   vecina 1/3 de la mayor luz libre (no menos que ld). En uno articulado, a
+//   ln/7 (ahí queda la mitad del momento de tramo, que toman las rectas) y
+//   termina arriba, en el fondo del apoyo.
 // - Las rectas entran 15 cm en apoyos continuos y llegan al fondo (menos el
 //   recubrimiento) en apoyos simples.
 // - Voladizo: toda la armadura va arriba, entra en la losa vecina el largo del
@@ -40,7 +43,7 @@ export type Bordes = readonly [
 export const NOMBRE_BORDE = ["izquierdo", "derecho", "superior", "inferior"];
 
 export const NOTA_LOSA =
-  "Medidas exteriores en cm; largo de corte por el eje de la barra. Barras levantadas a 45° a ln/4 de la cara del apoyo, una de cada dos, hasta 1/3 de la mayor luz libre dentro de la losa vecina. Las barras superiores se atan a una repartición (por ejemplo Ø6 c/25) que no está incluida en la planilla.";
+  "Medidas exteriores en cm; largo de corte por el eje de la barra. Una barra de cada dos se levanta a 45°: a ln/4 de la cara en los apoyos continuos, hasta 1/3 de la mayor luz libre dentro de la losa vecina, y a ln/7 en los articulados. Las barras superiores se atan a una repartición (por ejemplo Ø6 c/25) que no está incluida en la planilla.";
 
 /** Opciones de detallado que se guardan con la losa. */
 export interface DetalleLosaOpciones {
@@ -278,7 +281,7 @@ export function detallarLosa(p: LosaDetalleInput): DetalleLosa {
       return cara[i] + s * Math.max(150, apoyo / 2);
     };
     const levanta = ([0, 1] as const).map(
-      (i) => dir.trabaja && cond[i] === "continuo",
+      (i) => dir.trabaja && cond[i] !== "free",
     );
     const H = zSup - zInf;
     const hayLevantadas = H > 0 && (levanta[0] || levanta[1]);
@@ -303,9 +306,18 @@ export function detallarLosa(p: LosaDetalleInput): DetalleLosa {
 
     if (nLev) {
       const pts: Punto[] = [];
-      const q = ceilTo(propia.ln / 4, 10);
-      const punta = (i: 0 | 1) => {
+      // Distancia de la cara al doblez inferior.
+      const q = cond.map((c) =>
+        c === "continuo"
+          ? ceilTo(propia.ln / 4, 10)
+          : floorTo(propia.ln / 7, 10),
+      );
+      /** Largo superior desde el doblez alto (en x) hasta la punta. Contra el
+       *  hormigón exterior el redondeo no puede comer el recubrimiento. */
+      const largoSup = (i: 0 | 1, x: number) => {
         const s = i === 0 ? -1 : 1;
+        if (cond[i] === "simple")
+          return floorTo((cara[i] + s * (apoyo - rec) - x) * s, 10);
         const borde = i === 0 ? b0 : b1;
         const vecina = p.vecinas[borde];
         if (!vecina)
@@ -318,18 +330,19 @@ export function detallarLosa(p: LosaDetalleInput): DetalleLosa {
           ld,
           rec,
         );
-        // Contra el borde libre de un voladizo, el redondeo no puede comer el
-        // recubrimiento.
-        return cara[i] + s * (apoyo + ext - (pata ? 10 : 0));
+        return (pata ? floorTo : ceilTo)(
+          (cara[i] + s * (apoyo + ext) - x) * s,
+          10,
+        );
       };
       const tramos: NonNullable<Posicion["tramos"]> = [0, 0, 0, 0, 0];
       // Los largos se redondean a 1 cm corriendo la punta de la barra.
-      let i0 = levanta[0] ? cara[0] + q : r0;
-      let i1 = levanta[1] ? cara[1] - q : r1;
+      let i0 = levanta[0] ? cara[0] + q[0] : r0;
+      let i1 = levanta[1] ? cara[1] - q[1] : r1;
       if (levanta[0]) i1 = i0 + floorTo(i1 - i0, 10);
       else i0 = i1 - floorTo(i1 - i0, 10);
       if (levanta[0]) {
-        tramos[0] = ceilTo(i0 - H - punta(0), 10);
+        tramos[0] = largoSup(0, i0 - H);
         pts.push([i0 - H - tramos[0], zSup], [i0 - H, zSup]);
         tramos[1] = Math.round(H * Math.SQRT2);
       }
@@ -337,7 +350,7 @@ export function detallarLosa(p: LosaDetalleInput): DetalleLosa {
       pts.push([i1, zInf]);
       tramos[2] = Math.round(i1 - i0);
       if (levanta[1]) {
-        tramos[4] = ceilTo(punta(1) - i1 - H, 10);
+        tramos[4] = largoSup(1, i1 + H);
         pts.push([i1 + H, zSup], [i1 + H + tramos[4], zSup]);
         tramos[3] = Math.round(H * Math.SQRT2);
       }
@@ -435,22 +448,10 @@ export function dibujarLosa(
     const base = FRAC[b.clase] * (enX ? LY : LX);
     const P = (s: number, alto: number): Punto =>
       enX ? [s, base + alto] : [base - alto, s];
-    const zs = b.pts.map((q) => q[1]);
-    const zMin = Math.min(...zs);
-    const pts = b.pts.map(([s, z]): Punto => {
-      const arriba = z > zMin + 1;
-      return P(s / 10, b.clase !== "recta" && arriba ? R : 0);
-    });
-    // La inclinada se dibuja a 45° sobre el rebatimiento.
-    if (b.clase === "levantada")
-      b.pts.forEach(([s, z], i) => {
-        if (z <= zMin + 1) return;
-        const sig = b.pts[i + 1];
-        const ant = b.pts[i - 1];
-        if (sig && sig[1] <= zMin + 1) pts[i] = P(sig[0] / 10 - R, R);
-        else if (ant && ant[1] <= zMin + 1) pts[i] = P(ant[0] / 10 + R, R);
-        else pts[i] = P(s / 10, R);
-      });
+    const pts =
+      b.clase === "recta"
+        ? b.pts.map(([s]): Punto => P(s / 10, 0))
+        : rebatir(b.pts, R, P);
     d.poli("armadura", pts);
     const cx = (enX ? LX : LY) * (b.clase === "recta" ? 0.66 : 0.53);
     const alto = (b.clase === "voladizo" ? R : 0) + t * 0.6;
@@ -553,14 +554,14 @@ export function dibujarLosa(
         const bajos = sup.pts.filter(
           (q) => q[1] === Math.min(...sup.pts.map((w) => w[1])),
         );
-        if (sigue0)
+        if (p.bordes[b0] !== "free")
           d.cota(
             [caras[0], yq],
             [bajos[0][0] / 10, yq],
             t * 0.9,
             entero(bajos[0][0] - caras[0] * 10),
           );
-        if (sigue1) {
+        if (p.bordes[b1] !== "free") {
           const u = bajos[bajos.length - 1][0] / 10;
           d.cota([u, yq], [caras[1], yq], t * 0.9, entero((caras[1] - u) * 10));
         }
@@ -579,12 +580,18 @@ export interface LadoApoyo {
   nombre: string;
   luz: LuzLosa;
   h: number;
-  /** Barras de tramo que llegan arriba (levantadas, o todas si es voladizo). */
-  barras: { diam: number; sep: number } | null;
+  /** Dimensiones de la losa a ejes: en el sentido de las barras y el otro. */
+  largo: number;
+  ancho: number;
+  /** Barras de tramo que llegan arriba (levantadas, o todas si es voladizo),
+   *  medidas desde el eje del borde izquierdo o inferior de la losa. */
+  barra: BarraLosa | null;
 }
 
 export interface ApoyoInput {
   nombre: string;
+  /** X: losas lado a lado. Y: una arriba de la otra en planta. */
+  eje: Eje;
   izq: LadoApoyo | null;
   der: LadoApoyo | null;
   apoyo: number;
@@ -677,6 +684,132 @@ export function detallarApoyos(lista: ApoyoInput[]): DetalleApoyos {
   return { posiciones, apoyos, avisos };
 }
 
+/** Puntos de una barra levantada rebatida en planta: lo superior se corre `R`
+ *  y la parte inclinada se dibuja a 45°. `P` ubica cada punto en el dibujo. */
+function rebatir(
+  pts: Punto[],
+  R: number,
+  P: (s: number, alto: number) => Punto,
+): Punto[] {
+  const zMin = Math.min(...pts.map((q) => q[1]));
+  const bajo = (q: Punto) => q[1] <= zMin + 1;
+  return pts.map((q, i) => {
+    // Vecino inferior unido por un tramo inclinado (no por una pata vertical).
+    const abajo = (v: Punto | undefined) => !!v && bajo(v) && v[0] !== q[0];
+    if (bajo(q)) return P(q[0] / 10, 0);
+    if (abajo(pts[i + 1])) return P(pts[i + 1][0] / 10 - R, R);
+    if (abajo(pts[i - 1])) return P(pts[i - 1][0] / 10 + R, R);
+    return P(q[0] / 10, R);
+  });
+}
+
+/** Planta de un apoyo: las dos losas juntas, la barra adicional cruzando el
+ *  apoyo y las que cada losa levanta hacia él. */
+export function dibujarApoyoPlanta(a: ApoyoDetalle, tFijo?: number): Dibujo {
+  const d = new Dibujo();
+  const p = a.input;
+  const enX = p.eje === "X";
+  const ap = p.apoyo / 10;
+  const conocida = (p.izq ?? p.der)!;
+  const lados = [p.izq, p.der].map((l) => ({
+    l,
+    // De la losa que no se conoce se dibuja solo lo que ocupan las barras.
+    largo: l ? l.largo / 10 : Math.max(-a.x0, a.x1) / 10 + 40,
+    ancho: (l ?? conocida).ancho / 10,
+  }));
+  const total = lados[0].largo + lados[1].largo;
+  const W = Math.min(...lados.map((q) => q.ancho));
+  const anchoMax = Math.max(...lados.map((q) => q.ancho));
+  // En pantalla el dibujo es más ancho que alto: el texto sigue al lado que manda.
+  const [dibX, dibY] = enX ? [total, anchoMax] : [anchoMax, total];
+  const t = tFijo ?? Math.min(Math.max(Math.max(dibX, dibY * 1.7) / 75, 4), 16);
+  // s: a lo largo de las barras desde el eje del apoyo; w: a lo largo de él.
+  const P = (s: number, w: number): Punto => (enX ? [s, w] : [W - w, s]);
+  const caja = (
+    capa: "hormigon" | "cotas",
+    s: number,
+    w: number,
+    ds: number,
+    dw: number,
+  ) =>
+    d.poli(
+      capa,
+      [P(s, w), P(s + ds, w), P(s + ds, w + dw), P(s, w + dw)],
+      true,
+    );
+
+  lados.forEach(({ l, largo, ancho }, i) => {
+    const s0 = i ? 0 : -largo;
+    caja(l ? "hormigon" : "cotas", s0, 0, largo, ancho);
+    const [x, y] = P(
+      s0 + largo * (!l || l.luz.voladizo ? 0.5 : i ? 0.72 : 0.28),
+      ancho * (enX ? 0.9 : 0.78),
+    );
+    d.texto(x, y, t * 1.2, l ? `Losa ${l.nombre}` : "Losa vecina", "centro");
+    d.texto(
+      x,
+      y - t * 1.6,
+      t * 0.9,
+      l ? `h = ${cm(l.h)}` : "(supuesta igual)",
+      "centro",
+    );
+  });
+  caja("hormigon", -ap / 2, 0, ap, anchoMax);
+
+  const rotulo = (s: number, w: number, texto: string, pos: number | null) =>
+    d.rotulo(...P(s, w), t, texto, pos, !enX);
+  // Barras de cada losa que llegan arriba: ya están en la planilla de su losa.
+  lados.forEach(({ l, largo }, i) => {
+    if (!l?.barra) return;
+    const w = W * (i ? 0.3 : 0.12);
+    const corre = i ? 0 : -largo;
+    const voladizo = l.luz.voladizo;
+    d.poli(
+      "estribos",
+      rebatir(l.barra.pts, 2 * t, (s, alto) => P(s + corre, w + alto)),
+    );
+    rotulo(
+      corre + largo / 2,
+      w + (voladizo ? 2.6 : 0.6) * t,
+      `${l.nombre}: Ø${l.barra.diam} c/${cm(l.barra.sep)}`,
+      null,
+    );
+  });
+
+  // Barra adicional, con el largo del apoyo en que se reparte.
+  const w = W * 0.55;
+  const pts: Punto[] = [P(a.x0 / 10, w), P(a.x1 / 10, w)];
+  if (a.pataIzq) pts.unshift(P(a.x0 / 10, w - 1.6 * t));
+  if (a.pataDer) pts.push(P(a.x1 / 10, w - 1.6 * t));
+  d.poli("armadura", pts);
+  // El rótulo va sobre una losa y la línea de reparto sobre la otra.
+  const rotIzq = !a.pataIzq;
+  rotulo(
+    (rotIzq ? a.x0 - p.apoyo / 2 : a.x1 + p.apoyo / 2) / 20,
+    w + t * 0.6,
+    `${a.cant} Ø${p.diam} c/${cm(p.sep)}`,
+    a.pos,
+  );
+  const margen = (W - p.ancho / 10) / 2;
+  const sRep = rotIzq ? a.x1 / 10 - 2 * t : a.x0 / 10 + 2 * t;
+  d.cota(P(sRep, margen), P(sRep, W - margen), t * 0.9, entero(p.ancho));
+  const [cx, cy] = P(sRep, w);
+  d.circulo("cotas", cx, cy, t * 0.35);
+
+  // Cotas a cada lado del apoyo.
+  const wc = -t * 2.5;
+  d.cota(
+    P(a.x0 / 10, wc),
+    P(-ap / 2, wc),
+    t * 0.9,
+    entero(-a.x0 - p.apoyo / 2),
+  );
+  d.cota(P(ap / 2, wc), P(a.x1 / 10, wc), t * 0.9, entero(a.x1 - p.apoyo / 2));
+  const arriba = d.extension();
+  d.texto(arriba[0], arriba[3] + t * 1.5, t * 1.4, `${p.nombre} - PLANTA`);
+  return d;
+}
+
 /** Corte por un apoyo: la barra adicional y las que llegan de cada losa. */
 export function dibujarApoyo(a: ApoyoDetalle, tFijo?: number): Dibujo {
   const d = new Dibujo();
@@ -753,10 +886,10 @@ export function dibujarApoyo(a: ApoyoDetalle, tFijo?: number): Dibujo {
 
   // Barras de tramo que llegan arriba: ya están en la planilla de su losa.
   const de = ([p.izq, p.der] as const)
-    .filter((l): l is LadoApoyo => !!l?.barras)
+    .filter((l): l is LadoApoyo => !!l?.barra)
     .map(
       (l) =>
-        `${l.luz.voladizo ? "Barras del voladizo" : "Levantadas de losa"} ${l.nombre}: Ø${l.barras!.diam} c/${cm(l.barras!.sep)}`,
+        `${l.luz.voladizo ? "Barras del voladizo" : "Levantadas de losa"} ${l.nombre}: Ø${l.barra!.diam} c/${cm(l.barra!.sep)}`,
     );
   de.forEach((s, i) =>
     d.texto(
@@ -766,6 +899,11 @@ export function dibujarApoyo(a: ApoyoDetalle, tFijo?: number): Dibujo {
       s,
     ),
   );
-  d.texto(a.x0 / 10, y1 + t * (3 + 1.5 * de.length), t * 1.3, p.nombre);
+  d.texto(
+    a.x0 / 10,
+    y1 + t * (3 + 1.5 * de.length),
+    t * 1.3,
+    `${p.nombre} - CORTE`,
+  );
   return d;
 }

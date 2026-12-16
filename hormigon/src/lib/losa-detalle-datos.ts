@@ -2,14 +2,17 @@
 // vecina de cada borde y los apoyos con su armadura adicional.
 import {
   APOYO_DEF,
+  detallarLosa,
   ejeDeBorde,
   luzDe,
   recLosa,
   type ApoyoInput,
+  type DetalleLosa,
+  type Eje,
   type LadoApoyo,
   type LuzLosa,
 } from "./losa-detalle";
-import type { EdgeIndex } from "./slab-calc";
+import { unidirectionalDirection, type EdgeIndex } from "./slab-calc";
 import {
   getCompatReinf,
   getSavedCompats,
@@ -39,6 +42,42 @@ export function vecinasDe(id: string | null): (LuzLosa | null)[] {
   return out;
 }
 
+/** Detalle de una losa guardada, con las barras que se adoptaron. */
+function detalleGuardado(id: string): DetalleLosa | null {
+  const s = loadSlab(id);
+  if (!s?.input || !s.result) return null;
+  const { input, result } = s;
+  const { lx, ly, edges } = input;
+  const cruzada =
+    edges.every((e) => e !== "free") &&
+    Math.min(lx, ly) / Math.max(lx, ly) > 0.5;
+  const unidir = unidirectionalDirection(lx, ly, edges);
+  const dir = (eje: Eje) => {
+    const r = eje === "X" ? result.x : result.y;
+    return {
+      diam: (eje === "X" ? result.adoptedDiamX : result.adoptedDiamY) ?? 0,
+      sepCm: (eje === "X" ? result.adoptedSepXCm : result.adoptedSepYCm) ?? 0,
+      trabaja: cruzada || unidir === eje,
+      asReq: r.AsReq,
+      asFlexion: r.AsReq,
+      d: r.d ?? result.d,
+    };
+  };
+  return detallarLosa({
+    lx,
+    ly,
+    bordes: edges,
+    h: result.h,
+    rec: recLosa(result.detalle, input.cover),
+    apoyo: result.detalle?.apoyo ?? APOYO_DEF,
+    fc: input.fc,
+    fy: input.fy,
+    x: dir("X"),
+    y: dir("Y"),
+    vecinas: vecinasDe(id),
+  });
+}
+
 interface Lado {
   lado: LadoApoyo;
   ancho: number;
@@ -55,15 +94,17 @@ function ladoDe(id: string, nombre: string, borde: EdgeIndex): Lado | null {
   const eje = ejeDeBorde(borde);
   const apoyo = result.detalle?.apoyo ?? APOYO_DEF;
   const luz = luzDe(input.lx, input.ly, input.edges, apoyo, eje);
-  const diam = eje === "X" ? result.adoptedDiamX : result.adoptedDiamY;
-  const sep = eje === "X" ? result.adoptedSepXCm : result.adoptedSepYCm;
   return {
     lado: {
       nombre,
       luz,
       h: result.h,
-      barras:
-        diam && sep ? { diam, sep: sep * 10 * (luz.voladizo ? 1 : 2) } : null,
+      largo: (eje === "X" ? input.lx : input.ly) * 1000,
+      ancho: (eje === "X" ? input.ly : input.lx) * 1000,
+      barra:
+        detalleGuardado(id)?.barras.find(
+          (b) => b.eje === eje && b.clase !== "recta",
+        ) ?? null,
     },
     ancho: luzDe(
       input.lx,
@@ -98,6 +139,7 @@ export function apoyosDeObra(): { apoyos: ApoyoInput[]; fallas: string[] } {
     const izq = quedaIzquierda(bordeA);
     apoyos.push({
       nombre,
+      eje: ejeDeBorde(bordeA),
       izq: izq ? a.lado : (b?.lado ?? null),
       der: izq ? (b?.lado ?? null) : a.lado,
       apoyo: Math.max(a.apoyo, b?.apoyo ?? 0),
