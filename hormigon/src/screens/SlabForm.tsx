@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import ScreenHeader from "../components/ScreenHeader";
 import { useLocation, useNavigate } from "react-router";
+import type { DetalleLosaOpciones } from "../lib/losa-detalle";
 import { MainLayout } from "@mascalculador/shared";
 import { SavedBeams } from "@mascalculador/shared";
 import {
@@ -74,6 +75,8 @@ export interface SlabState {
   adoptedDiamY?: number;
   /** Adopted span bar spacing in Y direction (cm), carried to results. */
   adoptedSepY?: number;
+  /** Opciones del detallado, carried to results. */
+  detalle?: DetalleLosaOpciones;
 }
 
 const EDGE_OPTIONS: { value: EdgeCondition; label: string }[] = [
@@ -586,6 +589,7 @@ export default function SlabForm() {
         adoptedSepX: loadedAdoption?.sepX,
         adoptedDiamY: loadedAdoption?.diamY,
         adoptedSepY: loadedAdoption?.sepY,
+        detalle: loadedAdoption ? state?.detalle : undefined,
       } as SlabState,
     });
   }

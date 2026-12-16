@@ -23,6 +23,8 @@ import {
 } from "../lib/slab-calc";
 import { computoApoyosObra } from "../lib/computo-obra";
 import ComputoSection from "../components/ComputoSection";
+import ApoyosDetalle from "../components/ApoyosDetalle";
+import { apoyosDeObra } from "../lib/losa-detalle-datos";
 
 const BAR_DIAMETERS = [6, 8, 10, 12, 16, 20];
 const BAR_AREA: Record<number, number> = {
@@ -421,6 +423,12 @@ export default function CompatList() {
   const apoyosComputo = useMemo(
     () => computoApoyosObra(),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- savedDesigns/compats y reinfVersion reflejan cambios de guardado
+    [savedDesigns, compats, reinfVersion],
+  );
+
+  const apoyosDetalle = useMemo(
+    () => apoyosDeObra(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- igual que el cómputo: se recalcula al guardar
     [savedDesigns, compats, reinfVersion],
   );
 
@@ -878,6 +886,8 @@ export default function CompatList() {
           />
         </section>
       )}
+
+      {apoyosDetalle.apoyos.length > 0 && <ApoyosDetalle {...apoyosDetalle} />}
 
       {/* Cómputo de acero de apoyos — debajo de todo */}
       {(apoyosComputo.computo.acero.length > 0 ||

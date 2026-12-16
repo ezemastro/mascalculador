@@ -42,7 +42,7 @@ export interface DetalleInput {
   spanAspReq: number[];
 }
 
-export type Forma = "recta" | "L" | "U" | "estribo" | "gancho";
+export type Forma = "recta" | "L" | "U" | "levantada" | "estribo" | "gancho";
 
 /** Renglón de la planilla de doblado. */
 export interface Posicion {
@@ -58,6 +58,10 @@ export interface Posicion {
   haciaArriba: boolean;
   ganchoIzq: boolean;
   ganchoDer: boolean;
+  /** Barra levantada a 45°: largo superior izquierdo, inclinado, inferior,
+   *  inclinado y superior derecho (0 donde no se levanta). a = proyección
+   *  horizontal total, b = alto exterior. */
+  tramos?: [number, number, number, number, number];
   cant: number;
   largo: number; // largo de corte, con empalmes
   empalmes: number;
@@ -108,8 +112,8 @@ export interface DetalleViga {
   avisos: string[];
 }
 
-const ceilTo = (v: number, p: number) => Math.ceil(v / p - 1e-6) * p;
-const floorTo = (v: number, p: number) => Math.floor(v / p + 1e-6) * p;
+export const ceilTo = (v: number, p: number) => Math.ceil(v / p - 1e-6) * p;
+export const floorTo = (v: number, p: number) => Math.floor(v / p + 1e-6) * p;
 const cm = (v: number) => (v / 10).toFixed(0);
 
 /** Radio interior del doblez del gancho principal (7.2: 6·db hasta Ø25). */
@@ -171,27 +175,14 @@ function capas(cant: number, db: number, ancho: number): number[] {
   return out;
 }
 
-export function detallarViga(p: DetalleInput): DetalleViga {
-  const { bw, h, rec, fc, fy } = p;
-  const n = p.spans.length;
-  const avisos: string[] = [];
-  const ejes = [0];
-  for (const s of p.spans) ejes.push(ejes[ejes.length - 1] + s * 1000);
-  const libre = (j: number) => p.supportTypes[j] === "free";
-  const anchos = ejes.map((_, j) =>
-    libre(j) ? 0 : Math.max(0, p.supportWidths[j] ?? 300),
-  );
-  const xIni = ejes[0] - anchos[0] / 2;
-  const xFin = ejes[n] + anchos[n] / 2;
-  const d = h - p.cover;
-  const ldc = (db: number) =>
-    Math.max((0.24 * fy) / raizFc(fc), 0.043 * fy) * db;
-  const deDe = (i: number) => p.stirrupDiam[i] || 0;
-  const anchoUtil = (i: number) => bw - 2 * rec - 2 * deDe(i);
+export type Sentido = Pick<
+  Posicion,
+  "haciaArriba" | "ganchoIzq" | "ganchoDer" | "tramos"
+>;
 
+/** Planilla de doblado vacía: agrupa en una posición las barras idénticas. */
+export function crearPlanilla(avisos: string[]) {
   const posiciones: Posicion[] = [];
-  const barras: BarraUbicada[] = [];
-
   const agregar = (
     diam: number,
     forma: Forma,
@@ -201,7 +192,11 @@ export function detallarViga(p: DetalleInput): DetalleViga {
     largoNeto: number,
     lapso: number,
     ubic: string,
-    sentido = { haciaArriba: true, ganchoIzq: false, ganchoDer: false },
+    sentido: Sentido = {
+      haciaArriba: true,
+      ganchoIzq: false,
+      ganchoDer: false,
+    },
   ): Posicion => {
     let po = posiciones.find(
       (q) =>
@@ -211,7 +206,8 @@ export function detallarViga(p: DetalleInput): DetalleViga {
         q.b === b &&
         q.haciaArriba === sentido.haciaArriba &&
         q.ganchoIzq === sentido.ganchoIzq &&
-        q.ganchoDer === sentido.ganchoDer,
+        q.ganchoDer === sentido.ganchoDer &&
+        String(q.tramos) === String(sentido.tramos),
     );
     if (!po) {
       const empalmes =
@@ -241,6 +237,30 @@ export function detallarViga(p: DetalleInput): DetalleViga {
     if (!po.ubicacion.includes(ubic)) po.ubicacion.push(ubic);
     return po;
   };
+  return { posiciones, agregar };
+}
+
+export function detallarViga(p: DetalleInput): DetalleViga {
+  const { bw, h, rec, fc, fy } = p;
+  const n = p.spans.length;
+  const avisos: string[] = [];
+  const ejes = [0];
+  for (const s of p.spans) ejes.push(ejes[ejes.length - 1] + s * 1000);
+  const libre = (j: number) => p.supportTypes[j] === "free";
+  const anchos = ejes.map((_, j) =>
+    libre(j) ? 0 : Math.max(0, p.supportWidths[j] ?? 300),
+  );
+  const xIni = ejes[0] - anchos[0] / 2;
+  const xFin = ejes[n] + anchos[n] / 2;
+  const d = h - p.cover;
+  const ldc = (db: number) =>
+    Math.max((0.24 * fy) / raizFc(fc), 0.043 * fy) * db;
+  const deDe = (i: number) => p.stirrupDiam[i] || 0;
+  const anchoUtil = (i: number) => bw - 2 * rec - 2 * deDe(i);
+
+  const barras: BarraUbicada[] = [];
+
+  const { posiciones, agregar } = crearPlanilla(avisos);
 
   const longitudinal = (
     tipo: BarraUbicada["tipo"],

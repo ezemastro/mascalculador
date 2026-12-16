@@ -20,10 +20,10 @@ export function ubicaciones(lista: string[]): string {
   const grupos = new Map<string, string[]>();
   for (const u of lista) {
     const k = u.lastIndexOf(" ");
-    const g = u.slice(0, k);
+    const g = k < 0 ? "" : u.slice(0, k);
     grupos.set(g, [...(grupos.get(g) ?? []), u.slice(k + 1)]);
   }
-  return [...grupos].map(([g, n]) => `${g} ${n.join(", ")}`).join(" · ");
+  return [...grupos].map(([g, n]) => `${g} ${n.join(", ")}`.trim()).join(" · ");
 }
 
 export const rotuloBarra = (b: BarraUbicada) =>

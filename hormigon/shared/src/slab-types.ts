@@ -95,6 +95,8 @@ export interface SlabResult {
   adoptedDiamY?: number;
   /** Adopted span bar spacing in Y direction (cm), user-selected. */
   adoptedSepYCm?: number;
+  /** Opciones del detallado: recubrimiento y ancho de apoyos (mm), repeticiones. */
+  detalle?: { rec?: number; apoyo?: number; iguales?: number };
   /** Support reinforcement design at edge 0 (Izquierdo), if continuous. */
   supportX0?: DirectionResult;
   /** Support reinforcement design at edge 1 (Derecho), if continuous. */

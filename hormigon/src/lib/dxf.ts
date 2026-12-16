@@ -143,6 +143,7 @@ export class Espacio {
     alto: number,
     s: string,
     al: Alineacion = "izq",
+    giro = 0,
   ) {
     this.tocar(x, y);
     this.tocar(x, y + alto);
@@ -163,6 +164,8 @@ export class Espacio {
         n(alto),
         "1",
         texto(s),
+        "50",
+        n(giro),
         "7",
         "MAS",
         "72",
@@ -334,7 +337,20 @@ export function escribirDxf(
   tabla("LAYER", T.layer, capas.length + 1);
   for (const c of [{ nombre: "0", color: 7, grosor: 25 }, ...capas]) {
     registro("LAYER", id(), T.layer, "AcDbLayerTableRecord");
-    p(2, c.nombre, 70, 0, 62, c.color, 6, "Continuous", 370, c.grosor, 390, normal);
+    p(
+      2,
+      c.nombre,
+      70,
+      0,
+      62,
+      c.color,
+      6,
+      "Continuous",
+      370,
+      c.grosor,
+      390,
+      normal,
+    );
   }
   finTabla();
 

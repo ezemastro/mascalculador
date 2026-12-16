@@ -21,6 +21,9 @@ import { pickObraIfNeeded } from "../components/ObraPicker";
 import type { SlabInput } from "../lib/slab-calc";
 import { computoLosa } from "../lib/computo";
 import ComputoSection from "../components/ComputoSection";
+import LosaDetalle from "../components/LosaDetalle";
+import type { DetalleLosaOpciones } from "../lib/losa-detalle";
+import { vecinasDe } from "../lib/losa-detalle-datos";
 import type { SlabState } from "./SlabForm";
 
 /** Convierte los pasos del motor (mm) a cm para su visualización.
@@ -299,6 +302,10 @@ export default function SlabResults() {
   const [diamY, setDiamY] = useState(initY.diam);
   const [sepY, setSepY] = useState(initY.sep);
 
+  const [detalle, setDetalle] = useState<DetalleLosaOpciones>(
+    s?.detalle ?? savedSlab?.result?.detalle ?? {},
+  );
+
   // Track save state (starts from router state, updates on save)
   const [savedId, setSavedId] = useState<string | null>(
     s?.loadedSaveId ?? null,
@@ -428,6 +435,19 @@ export default function SlabResults() {
   const adoptedAsY =
     sepY > 0 ? Math.round(((BAR_AREA[diamY] || 0) * 100) / sepY) : 0;
 
+  // Datos de cada dirección para el detallado
+  const direccion = (eje: "X" | "Y") => {
+    const r = eje === "X" ? result.x : result.y;
+    return {
+      diam: eje === "X" ? diamX : diamY,
+      sepCm: eje === "X" ? sepX : sepY,
+      trabaja: isCrossed || spanningAxis === eje,
+      asReq: r.AsReq,
+      asFlexion: r.AsRaw ?? r.AsReq,
+      d: r.d ?? result.d,
+    };
+  };
+
   return (
     <MainLayout>
       <ScreenHeader
@@ -466,6 +486,7 @@ export default function SlabResults() {
                     adoptedSepXCm: sepX,
                     adoptedDiamY: diamY,
                     adoptedSepYCm: sepY,
+                    detalle,
                   });
                   return;
                 }
@@ -485,6 +506,7 @@ export default function SlabResults() {
                       adoptedSepXCm: sepX,
                       adoptedDiamY: diamY,
                       adoptedSepYCm: sepY,
+                      detalle,
                     },
                     target,
                   );
@@ -511,6 +533,7 @@ export default function SlabResults() {
                     adoptedSepX: sepX,
                     adoptedDiamY: diamY,
                     adoptedSepY: sepY,
+                    detalle,
                   },
                 })
               }
@@ -707,6 +730,24 @@ export default function SlabResults() {
           {postSteps(result.steps).join("\n")}
         </pre>
       </details>
+
+      <LosaDetalle
+        nombre={savedName}
+        cover={cover}
+        opciones={detalle}
+        onOpciones={setDetalle}
+        datos={{
+          lx,
+          ly,
+          bordes: [edgeX0, edgeXL, edgeY0, edgeYL],
+          h: result.h,
+          fc,
+          fy,
+          x: direccion("X"),
+          y: direccion("Y"),
+          vecinas: vecinasDe(savedId),
+        }}
+      />
 
       <ComputoSection
         computo={computoLosa({
