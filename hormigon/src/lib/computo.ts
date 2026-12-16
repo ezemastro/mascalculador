@@ -293,7 +293,7 @@ export function computoColumna(p: {
   if (d && s > 0) {
     const w = p.cxCm - 2 * COLUMN_COVER_CM;
     const hh = p.cyCm - 2 * COLUMN_COVER_CM;
-    const perStirrupM = (2 * (w + hh) + 2 * HOOK_D * d) / 100;
+    const perStirrupM = (2 * (w + hh) + (2 * HOOK_D * d) / 10) / 100; // d: mm → cm
     acc.bar(d, Math.ceil((p.luM * 100) / s), perStirrupM);
   }
   return acc.finish();
