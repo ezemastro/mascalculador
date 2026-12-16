@@ -7,6 +7,7 @@ import type {
   DirectionResult,
   EdgeCondition,
   BaseTensorAdopcion,
+  VigaEquilibrioAdopcion,
 } from "@mascalculador/shared";
 import { calculateBeamEnvelope } from "./beam-envelope";
 import { designSlab } from "./slab-calc";
@@ -15,6 +16,7 @@ import { CONCRETE_DENSITY } from "./constants";
 import type { BaseInput, BaseResult, BaseType } from "./bases-calc";
 import { designBase, designVigaCabezal } from "./bases-calc";
 import { designTronco, type TroncoAdopcion } from "./tronco-calc";
+import { proponerVigaEquilibrio } from "./viga-equilibrio";
 import { designRCColumn } from "./rc-column-calc";
 import type { MuroInput, MuroResult, MuroBarSelection } from "./muro-calc";
 import type { PileCapInput, PileCapResult } from "./pilecap-calc";
@@ -727,6 +729,8 @@ interface BasesAdopcion {
   tensorAdopt?: BaseTensorAdopcion;
   tensorAdoptX?: BaseTensorAdopcion;
   tensorAdoptY?: BaseTensorAdopcion;
+  equilibrioX?: VigaEquilibrioAdopcion;
+  equilibrioY?: VigaEquilibrioAdopcion;
 }
 
 /** Armadura adoptada (cantidad + Ø) o área requerida en cm². */
@@ -815,11 +819,28 @@ function buildVigaTensorCell(
   }
 
   if (input.subType === "viga-de-equilibrio") {
+    // Sin elección manual vale la misma propuesta que muestra la pantalla.
+    const armado = (eje: "X" | "Y") =>
+      (eje === "X" ? adopt.equilibrioX : adopt.equilibrioY) ??
+      (isCompleteBaseInput(input) &&
+      (eje === "X" ? result.b_vigaX : result.b_vigaY)
+        ? proponerVigaEquilibrio(input, result, eje)
+        : undefined);
+    const ax = armado("X");
+    const ay = armado("Y");
+    type Adoptada = VigaEquilibrioAdopcion | undefined;
+    const sup = (a: Adoptada, req = 0) =>
+      adoptedRebar(a?.sup.qty, a?.sup.diam, req);
+    const inf = (a: Adoptada, req = 0) =>
+      adoptedRebar(a?.inf.qty, a?.inf.diam, req);
+    const est = ({ vol, tramo }: VigaEquilibrioAdopcion) =>
+      `Ø${vol.diam} c/${vol.sep} y Ø${tramo.diam} c/${tramo.sep}`;
     return [
       `Vigas X ${fmt1(result.b_vigaX ?? 0)}×${fmt1(result.h_vigaX ?? 0)} · Y ${fmt1(result.b_vigaY ?? 0)}×${fmt1(result.h_vigaY ?? 0)} cm`,
       `Rux ${fmt1(result.Rux ?? 0)} · Ruy ${fmt1(result.Ruy ?? 0)} kN`,
-      `As sup X ${fmt2(result.As_supX ?? 0)} · Y ${fmt2(result.As_supY ?? 0)} cm²`,
-      `As inf X ${fmt2(result.As_infX ?? 0)} · Y ${fmt2(result.As_infY ?? 0)} cm²`,
+      `As sup X ${sup(ax, result.As_supX)} · Y ${sup(ay, result.As_supY)}`,
+      `As inf X ${inf(ax, result.As_infX)} · Y ${inf(ay, result.As_infY)}`,
+      ...(ax && ay ? [`Est X ${est(ax)} · Y ${est(ay)}`] : []),
     ].join("\n");
   }
 

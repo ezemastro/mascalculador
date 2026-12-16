@@ -18,6 +18,17 @@ import {
   type TroncoBars,
 } from "../lib/tronco-calc";
 import ComputoSection from "../components/ComputoSection";
+import BaseDetalle from "../components/BaseDetalle";
+import type {
+  DetalleBaseOpciones,
+  VigaEquilibrioAdopcion,
+} from "../lib/storage";
+import type { VigaBase } from "../lib/base-detalle";
+import { vigaEquilibrioComputo } from "../lib/computo-obra";
+import {
+  corteVigaEquilibrio,
+  proponerVigaEquilibrio,
+} from "../lib/viga-equilibrio";
 
 // ---------------------------------------------------------------------------
 // Location state contract (set by BasesForm on submit)
@@ -48,6 +59,11 @@ interface LocationState {
   tensorAdopt?: BaseTensorAdopcion;
   tensorAdoptX?: BaseTensorAdopcion;
   tensorAdoptY?: BaseTensorAdopcion;
+  /** Adopción de las vigas de equilibrio (esquina). */
+  equilibrioX?: VigaEquilibrioAdopcion;
+  equilibrioY?: VigaEquilibrioAdopcion;
+  /** Opciones del detallado de armaduras. */
+  detalle?: DetalleBaseOpciones;
   /** Adopción manual del armado del tronco (pedestal). */
   troncoNEsq?: number;
   troncoNCarasX?: number;
@@ -706,6 +722,13 @@ export default function BasesResults({
     BaseTensorAdopcion | undefined
   >(locState?.tensorAdoptY);
 
+  // Vigas de equilibrio: sin elección, vale la propuesta automática.
+  const [equilibrioX, setEquilibrioX] = useState(locState?.equilibrioX);
+  const [equilibrioY, setEquilibrioY] = useState(locState?.equilibrioY);
+  const [detalle, setDetalle] = useState<DetalleBaseOpciones>(
+    locState?.detalle ?? {},
+  );
+
   // Adopción manual del armado del tronco (pedestal). Si todas son undefined →
   // automático (el diseño propone el layout). Cualquiera definida → manual.
   const [troncoNEsq, setTroncoNEsq] = useState<number | undefined>(
@@ -888,6 +911,15 @@ export default function BasesResults({
   const tsFricX = result.FricTsX ?? 0;
   const tsFricY = result.FricTsY ?? 0;
 
+  // Vigas de equilibrio de esquina: lo elegido o la propuesta automática.
+  const equilibrio =
+    isEsquina && input.subType === "viga-de-equilibrio"
+      ? {
+          X: equilibrioX ?? proponerVigaEquilibrio(input, result, "X"),
+          Y: equilibrioY ?? proponerVigaEquilibrio(input, result, "Y"),
+        }
+      : null;
+
   // ─── Save handler ───
   async function handleSave() {
     const data: Record<string, unknown> = {
@@ -913,6 +945,11 @@ export default function BasesResults({
       tensorAdopt,
       tensorAdoptX,
       tensorAdoptY,
+      // Vigas de equilibrio (sólo si se eligió a mano: la propuesta
+      // automática se recalcula) y opciones del detallado
+      equilibrioX,
+      equilibrioY,
+      detalle,
       // Adopción manual del armado del tronco (pedestal)
       troncoNEsq,
       troncoNCarasX,
@@ -1022,6 +1059,9 @@ export default function BasesResults({
                     tensorAdopt,
                     tensorAdoptX,
                     tensorAdoptY,
+                    equilibrioX,
+                    equilibrioY,
+                    detalle,
                     troncoNEsq,
                     troncoNCarasX,
                     troncoNCarasY,
@@ -1324,6 +1364,86 @@ export default function BasesResults({
               sub={`As sup ${fmt(result.As_supY ?? 0, 2)} · As inf ${fmt(result.As_infY ?? 0, 2)} cm²`}
             />
           </div>
+          {equilibrio &&
+            (["X", "Y"] as const).map((eje) => {
+              const a = equilibrio[eje];
+              const manual = eje === "X" ? equilibrioX : equilibrioY;
+              const set = eje === "X" ? setEquilibrioX : setEquilibrioY;
+              const q = corteVigaEquilibrio(input, result, eje);
+              const as = (c: "sup" | "inf") =>
+                (c === "sup"
+                  ? eje === "X"
+                    ? result.As_supX
+                    : result.As_supY
+                  : eje === "X"
+                    ? result.As_infX
+                    : result.As_infY) ?? 0;
+              return (
+                <div key={eje} className="mt-5">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-semibold text-text">
+                      Armadura de la viga {eje}{" "}
+                      {manual ? "(manual)" : "(automática)"}
+                    </span>
+                    {manual && (
+                      <button
+                        type="button"
+                        onClick={() => set(undefined)}
+                        className="text-xs bg-surface-alt border border-border hover:bg-surface text-text-muted px-3 py-1.5 rounded-lg"
+                      >
+                        Automático
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {(["sup", "inf"] as const).map((c) => (
+                      <VigaBarEditor
+                        key={c}
+                        label={
+                          c === "sup"
+                            ? "Armadura superior"
+                            : "Armadura inferior"
+                        }
+                        asNec={as(c)}
+                        qty={a[c].qty}
+                        diam={a[c].diam}
+                        onQty={(qty) => set({ ...a, [c]: { ...a[c], qty } })}
+                        onDiam={(diam) => set({ ...a, [c]: { ...a[c], diam } })}
+                      />
+                    ))}
+                    {(["vol", "tramo"] as const).map((z) => (
+                      <EstriboEditor
+                        key={z}
+                        label={
+                          z === "vol"
+                            ? "Estribos — dentro de la base"
+                            : "Estribos — tramo"
+                        }
+                        vu={z === "vol" ? q.vuVol : q.vuTramo}
+                        phiVc={q.phiVc}
+                        avsReq={z === "vol" ? q.avsReqVol : q.avsReqTramo}
+                        avsMin={q.avsMin}
+                        sMax={q.sMax}
+                        fy={input.fy}
+                        d={q.d}
+                        legs={a[z].legs}
+                        diam={a[z].diam}
+                        sep={a[z].sep}
+                        onLegs={(legs) => set({ ...a, [z]: { ...a[z], legs } })}
+                        onDiam={(diam) => set({ ...a, [z]: { ...a[z], diam } })}
+                        onSep={(sep) => set({ ...a, [z]: { ...a[z], sep } })}
+                      />
+                    ))}
+                  </div>
+                  {!q.seccionOK && (
+                    <p className="text-sm font-semibold text-danger mt-2">
+                      ✗ El corte de la viga {eje} supera la capacidad máxima de
+                      la sección: aumentá el ancho o la altura.
+                    </p>
+                  )}
+                </div>
+              );
+            })}
         </section>
       )}
 
@@ -1726,25 +1846,205 @@ export default function BasesResults({
         </section>
       )}
 
+      {/* ─── Detallado de armaduras — sólo bases ─── */}
+      {!isCabezal &&
+        (() => {
+          const mm = (v: number | undefined) => (v ?? 0) * 10;
+          const bordeX =
+            isEsquina ||
+            input.type === "medianera-y" ||
+            input.type === "medianera";
+          const bordeY = isEsquina || input.type === "medianera-x";
+          const barras = (q: { qty: number; diam: number }) => ({
+            cant: q.qty,
+            diam: q.diam,
+          });
+          const estribo = (q: { legs: number; diam: number; sep: number }) => ({
+            ramas: q.legs,
+            diam: q.diam,
+            sep: q.sep * 10,
+          });
+          const uso = (req: number, q: { qty: number; diam: number }) =>
+            req / Math.max(q.qty * aBar(q.diam), 1e-6);
+          const vigas: Omit<VigaBase, "vecina">[] = [];
+          if (equilibrio)
+            for (const eje of ["X", "Y"] as const) {
+              const a = equilibrio[eje];
+              const enX = eje === "X";
+              vigas.push({
+                clase: "viga",
+                eje,
+                b: mm(enX ? result.b_vigaX : result.b_vigaY),
+                h: mm(enX ? result.h_vigaX : result.h_vigaY),
+                z0: 0,
+                luz: mm(enX ? input.LcolX : input.LcolY),
+                sup: barras(a.sup),
+                inf: barras(a.inf),
+                estVol: estribo(a.vol),
+                estTramo: estribo(a.tramo),
+                uso: uso((enX ? result.As_supX : result.As_supY) ?? 0, a.sup),
+                xMax: mm(corteVigaEquilibrio(input, result, eje).xMax),
+              });
+            }
+          if (isViga) {
+            const enX = bordeX;
+            const ancho = enX ? result.Ly : result.Lx;
+            const sup = { qty: vigaSupQty, diam: vigaSupDiam };
+            vigas.push({
+              clase: "viga",
+              eje: enX ? "X" : "Y",
+              b: mm(result.b_viga),
+              h: mm(result.h_viga),
+              z0: 0,
+              luz: mm(input.Lcol),
+              sup: barras(sup),
+              inf: barras({ qty: vigaInfQty, diam: vigaInfDiam }),
+              estVol: estribo({
+                legs: estVolLegs,
+                diam: estVolDiam,
+                sep: estVolSep,
+              }),
+              estTramo: estribo({
+                legs: estTramoLegs,
+                diam: estTramoDiam,
+                sep: estTramoSep,
+              }),
+              uso: uso(result.As_sup, sup),
+              xMax: mm(
+                Math.min(
+                  result.Pu / (result.qu * ancho),
+                  enX ? result.Lx : result.Ly,
+                ),
+              ),
+            });
+          }
+          const previos: string[] = [];
+          if (isTensor && tensorPending)
+            previos.push(
+              "Faltan datos del tensor: no está en el dibujo ni en la planilla.",
+            );
+          if (isTensor && !tensorPending) {
+            const tensor = (
+              eje: "X" | "Y",
+              luz: number | undefined,
+              H: number | undefined,
+              req: number,
+              lado: number,
+              adopt: BaseTensorAdopcion | undefined,
+            ) => {
+              const b = adopt?.b ?? Math.round(lado);
+              const h = adopt?.h ?? Math.round(lado);
+              const q = { qty: adopt?.qty ?? 4, diam: adopt?.diam ?? 12 };
+              if (!(luz && H)) {
+                previos.push(
+                  `Tensor ${eje}: falta la luz entre columnas; no está en el dibujo ni en la planilla.`,
+                );
+                return;
+              }
+              vigas.push({
+                clase: "tensor",
+                eje,
+                b: mm(b),
+                h: mm(h),
+                z0: mm(H - h / 2),
+                luz: mm(luz),
+                sup: { cant: Math.floor(q.qty / 2), diam: q.diam },
+                inf: { cant: Math.ceil(q.qty / 2), diam: q.diam },
+                estVol: null,
+                estTramo: { ramas: 2, diam: 6, sep: 200 },
+                uso: uso(req, q),
+                // Tracción constante: ancla desde la cara interior del tronco.
+                xMax: mm(
+                  eje === "X"
+                    ? (tronco?.bxCm ?? input.cx)
+                    : (tronco?.byCm ?? input.cy),
+                ),
+              });
+            };
+            if (isEsquina) {
+              tensor(
+                "X",
+                input.LcolX,
+                tensorHx,
+                result.As_tensorX,
+                result.h_tensorX,
+                tensorAdoptX,
+              );
+              tensor(
+                "Y",
+                input.LcolY,
+                tensorHy,
+                result.As_tensorY,
+                result.h_tensorY,
+                tensorAdoptY,
+              );
+            } else
+              tensor(
+                bordeX ? "X" : "Y",
+                input.Lcol,
+                tensorH,
+                result.As_tensor,
+                result.h_tensor,
+                tensorAdopt,
+              );
+          }
+          return (
+            <BaseDetalle
+              nombre={savedName}
+              avisosPrevios={previos}
+              opciones={detalle}
+              onOpciones={setDetalle}
+              datos={{
+                bordeX,
+                bordeY,
+                Lx: mm(result.Lx),
+                Ly: mm(result.Ly),
+                h: mm(result.h),
+                talon: mm(Math.min(result.heel, result.h)),
+                cx: mm(input.cx),
+                cy: mm(input.cy),
+                Df: mm(tronco ? result.h + tronco.luM * 100 : input.Df),
+                cover: mm(cover),
+                fc: input.fc,
+                fy: input.fy,
+                parrilla: {
+                  X: {
+                    cant: qtyX,
+                    diam: diamX,
+                    uso: uso(asxNec, { qty: qtyX, diam: diamX }),
+                  },
+                  Y: {
+                    cant: qtyY,
+                    diam: diamY,
+                    uso: uso(asyNec, { qty: qtyY, diam: diamY }),
+                  },
+                },
+                tronco: tronco && {
+                  bx: mm(tronco.bxCm),
+                  by: mm(tronco.byCm),
+                  ...tronco.bars,
+                  phiEstribo: tronco.design.phiStirrup,
+                  sEstribo: mm(tronco.columnComputo.sStirrupCm),
+                  Pu: tronco.columnN,
+                  MuX: tronco.columnMx,
+                  MuY: tronco.columnMy,
+                },
+                vigas,
+              }}
+            />
+          );
+        })()}
+
       {/* ─── Cómputo de materiales — sólo bases ─── */}
       {!isCabezal &&
         (() => {
-          // Viga(s): equipo de equilibrio → solo hormigón; viga de fundación →
-          // armadura adoptada (sup/inf + estribos por zona voladizo/tramo).
+          // Viga(s): armadura adoptada (sup/inf + estribos por zona
+          // voladizo/tramo).
           const vigas: ComputoBaseBeam[] = isEsquina
             ? input.subType === "viga-de-equilibrio"
-              ? [
-                  {
-                    bCm: result.b_vigaX ?? 0,
-                    hCm: result.h_vigaX ?? 0,
-                    lengthCm: input.LcolX ?? 0,
-                  },
-                  {
-                    bCm: result.b_vigaY ?? 0,
-                    hCm: result.h_vigaY ?? 0,
-                    lengthCm: input.LcolY ?? 0,
-                  },
-                ]
+              ? (["X", "Y"] as const).map((eje) =>
+                  vigaEquilibrioComputo(input, result, eje, equilibrio?.[eje]),
+                )
               : []
             : isViga
               ? (() => {
@@ -1828,7 +2128,7 @@ export default function BasesResults({
                 tensores,
                 tronco: tronco?.columnComputo,
               })}
-              note="El cómputo incluye la malla adoptada de la zapata, el tronco de columna (hormigón + acero), la viga de fundación (armadura superior, inferior/perchas y estribos) y el tensor (barras longitudinales + estribos Ø6 c/20). Las vigas de equilibrio de esquina quedan solo en hormigón."
+              note="El cómputo incluye la malla adoptada de la zapata, el tronco de columna (hormigón + acero), la viga de fundación (armadura superior, inferior/perchas y estribos) o las de equilibrio y el tensor (barras longitudinales + estribos Ø6 c/20)."
             />
           );
         })()}

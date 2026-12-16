@@ -138,7 +138,7 @@ export default function PlanillaDoblado({
   const kgPos = (p: Posicion) =>
     kgPerM(p.diam) * ((p.cant * iguales * p.largo) / 1000);
   const th = "py-2 px-2 font-semibold";
-  const td = "py-1.5 px-2 text-right tabular-nums";
+  const td = "py-1.5 px-2 print:py-0.5 text-right tabular-nums";
 
   return (
     <section className="bg-surface rounded-xl border border-border p-5 print:break-before-page">
@@ -166,8 +166,10 @@ export default function PlanillaDoblado({
                 key={p.pos}
                 className="border-b border-border/60 break-inside-avoid"
               >
-                <td className="py-1.5 px-2 font-bold text-primary">{p.pos}</td>
-                <td className="py-1.5 px-2">
+                <td className="py-1.5 px-2 print:py-0.5 font-bold text-primary">
+                  {p.pos}
+                </td>
+                <td className="py-1.5 px-2 print:py-0.5">
                   {ubicaciones(p.ubicacion)}
                   {p.empalmes > 0 && (
                     <span className="block text-xs text-text-muted">
@@ -177,7 +179,7 @@ export default function PlanillaDoblado({
                   )}
                 </td>
                 <td className={td}>{p.diam}</td>
-                <td className="py-1.5 px-2">
+                <td className="py-1.5 px-2 print:py-0.5">
                   <div className="flex justify-center">
                     <Croquis p={p} />
                   </div>
@@ -208,14 +210,14 @@ export default function PlanillaDoblado({
           <tbody>
             {resumen.map((r) => (
               <tr key={r.diam} className="border-b border-border/60">
-                <td className="py-1.5 px-2">{r.diam}</td>
+                <td className="py-1.5 px-2 print:py-0.5">{r.diam}</td>
                 <td className={td}>{num(r.metros)}</td>
                 <td className={td}>{num(r.kg, 1)}</td>
                 <td className={td}>{r.barras12}</td>
               </tr>
             ))}
             <tr className="font-bold text-primary">
-              <td className="py-1.5 px-2">Total</td>
+              <td className="py-1.5 px-2 print:py-0.5">Total</td>
               <td className={td} />
               <td className={td}>
                 {num(

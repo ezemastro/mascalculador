@@ -341,7 +341,7 @@ export function detallarColumna(p: ColumnaDetalleInput): DetalleColumna {
   const eje = e0;
   if (eje > 32)
     avisos.push(
-      `El cálculo a flexión supone 3 cm del borde al eje de las barras; con este recubrimiento y estribo quedan ${cm(eje)} cm. La resistencia a flexión real es algo menor (del orden de 2 a 5 %).`,
+      `El cálculo a flexión supone 3 cm del borde al eje de las barras; con este recubrimiento y estribo quedan ${cm(eje)} cm. ${eje <= 45 ? "La resistencia a flexión real es algo menor (del orden de 2 a 5 %)." : "La resistencia a flexión real es menor: revisala si está justa."}`,
     );
   return { posiciones, barras, grupos, ramas, estribo, traccion, avisos };
 }
@@ -514,6 +514,7 @@ export function dibujarColumnaSeccion(
   p: ColumnaDetalleInput,
   det: DetalleColumna,
   tFijo?: number,
+  titulo = "CORTE",
 ): Dibujo {
   const d = new Dibujo();
   const [w, h, rec] = [p.cx / 10, p.cy / 10, p.rec / 10];
@@ -583,6 +584,6 @@ export function dibujarColumnaSeccion(
     const ancho = s.length * t * 0.8 + t * 2.5;
     d.rotulo(ancho / 2, -t * (4.5 + 2.3 * i), t, s, pos);
   });
-  d.texto(0, h + t, t * 1.3, "CORTE");
+  d.texto(0, h + t, t * 1.3, titulo);
   return d;
 }

@@ -19,6 +19,8 @@ export type {
   CartelFormState,
   BasesFormState,
   BaseTensorAdopcion,
+  VigaEquilibrioAdopcion,
+  DetalleBaseOpciones,
   CabezalFormState,
   PileCapFormState,
   ConcreteLastFormState,

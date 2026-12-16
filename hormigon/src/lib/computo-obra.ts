@@ -11,7 +11,11 @@
 //   (una barra más por borde, mismo criterio que la malla).
 // - Compatibilización en esquina (bordes de ejes distintos): dos juegos
 //   independientes, uno por borde.
-import type { SupportType, BaseTensorAdopcion } from "@mascalculador/shared";
+import type {
+  SupportType,
+  BaseTensorAdopcion,
+  VigaEquilibrioAdopcion,
+} from "@mascalculador/shared";
 import {
   computoLosa,
   computoViga,
@@ -33,12 +37,17 @@ import { designRCColumn } from "./rc-column-calc";
 import { CONCRETE_DENSITY } from "./constants";
 import type { BaseInput, BaseResult } from "./bases-calc";
 import { designTronco, type TroncoAdopcion } from "./tronco-calc";
+import { proponerVigaEquilibrio } from "./viga-equilibrio";
 import type { MuroInput, MuroResult } from "./muro-calc";
 import { calcularSubmuracion } from "./submuracion-calc";
 import { disenarSubmuracion } from "./submuracion-diseno";
 import { calcularBulbos } from "./submuracion-bulbo";
 import { computarSubmuracion } from "./submuracion-computo";
-import { normalizarSubmuracion, normalizarDiseno, normalizarBulbo } from "./submuracion-form";
+import {
+  normalizarSubmuracion,
+  normalizarDiseno,
+  normalizarBulbo,
+} from "./submuracion-form";
 import {
   getSavedBeams,
   getSavedSlabs,
@@ -310,6 +319,39 @@ function buildTensor(
   };
 }
 
+/** Viga de equilibrio de una base de esquina, para el cómputo. */
+export function vigaEquilibrioComputo(
+  input: BaseInput,
+  result: Partial<BaseResult>,
+  eje: "X" | "Y",
+  adopcion?: VigaEquilibrioAdopcion,
+): ComputoBaseBeam {
+  const enX = eje === "X";
+  const L = (enX ? input.LcolX : input.LcolY) ?? 0;
+  const bCm = (enX ? result.b_vigaX : result.b_vigaY) ?? 0;
+  const hCm = (enX ? result.h_vigaX : result.h_vigaY) ?? 0;
+  if (!(L > 0 && bCm > 0 && hCm > 0)) return { bCm, hCm, lengthCm: L };
+  const a = adopcion ?? proponerVigaEquilibrio(input, result, eje);
+  const vol = Math.max(0, Math.min((enX ? result.Lx : result.Ly) ?? 0, L));
+  const est = (e: VigaEquilibrioAdopcion["vol"]) => ({
+    diam: e.diam,
+    sepCm: e.sep,
+    legs: e.legs,
+    coverCm: input.cover ?? 7,
+  });
+  return {
+    bCm,
+    hCm,
+    lengthCm: L,
+    sup: a.sup,
+    inf: a.inf,
+    stirrupVol: est(a.vol),
+    stirrupTramo: est(a.tramo),
+    volLengthCm: vol,
+    tramoLengthCm: L - vol,
+  };
+}
+
 export function computoBaseFromSave(save: SavedBeam): Computo | null {
   const data = save.data as {
     input?: Partial<BaseInput>;
@@ -332,6 +374,8 @@ export function computoBaseFromSave(save: SavedBeam): Computo | null {
     tensorAdopt?: BaseTensorAdopcion;
     tensorAdoptX?: BaseTensorAdopcion;
     tensorAdoptY?: BaseTensorAdopcion;
+    equilibrioX?: VigaEquilibrioAdopcion;
+    equilibrioY?: VigaEquilibrioAdopcion;
     // Tronco (pedestal) — adopción manual del armado.
     troncoNEsq?: number;
     troncoNCarasX?: number;
@@ -369,19 +413,16 @@ export function computoBaseFromSave(save: SavedBeam): Computo | null {
 
   const vigas: ComputoBaseBeam[] = [];
   if (input.type === "esquina" && input.subType === "viga-de-equilibrio") {
-    // Vigas de equilibrio: sin editores de adopción → solo hormigón.
-    vigas.push(
-      {
-        bCm: result.b_vigaX ?? 0,
-        hCm: result.h_vigaX ?? 0,
-        lengthCm: input.LcolX ?? 0,
-      },
-      {
-        bCm: result.b_vigaY ?? 0,
-        hCm: result.h_vigaY ?? 0,
-        lengthCm: input.LcolY ?? 0,
-      },
-    );
+    // Armadura adoptada o, si todavía no se eligió, la propuesta.
+    for (const eje of ["X", "Y"] as const)
+      vigas.push(
+        vigaEquilibrioComputo(
+          input as BaseInput,
+          result,
+          eje,
+          eje === "X" ? data.equilibrioX : data.equilibrioY,
+        ),
+      );
   } else if (
     MEDIANERA_TYPES.has(input.type ?? "") &&
     input.subType === "viga-de-fundacion"
@@ -627,7 +668,14 @@ export function computoApoyosObra(): ApoyosComputo {
 // ---- Agregado por obra ----
 
 export interface FamiliaComputo {
-  key: "losas" | "vigas" | "columnas" | "bases" | "muros" | "submuraciones" | "apoyos";
+  key:
+    | "losas"
+    | "vigas"
+    | "columnas"
+    | "bases"
+    | "muros"
+    | "submuraciones"
+    | "apoyos";
   label: string;
   computo: Computo;
   /** Elementos guardados que no se pudieron computar. */
@@ -673,7 +721,12 @@ export function computoObraActiva(): ComputoObraResult {
     ),
     familia("bases", "Bases", getSavedBeams("bases"), computoBaseFromSave),
     familia("muros", "Muros", getSavedBeams("muro"), computoMuroFromSave),
-    familia("submuraciones", "Submuraciones", getSavedBeams("submuracion"), computoSubmuracionFromSave),
+    familia(
+      "submuraciones",
+      "Submuraciones",
+      getSavedBeams("submuracion"),
+      computoSubmuracionFromSave,
+    ),
   ];
   const ap = computoApoyosObra();
   familias.push({

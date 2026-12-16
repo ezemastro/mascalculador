@@ -662,6 +662,9 @@ export default function BasesForm() {
       next.tensorAdopt = asAdopt(d.tensorAdopt);
       next.tensorAdoptX = asAdopt(d.tensorAdoptX);
       next.tensorAdoptY = asAdopt(d.tensorAdoptY);
+      next.equilibrioX = d.equilibrioX as typeof next.equilibrioX;
+      next.equilibrioY = d.equilibrioY as typeof next.equilibrioY;
+      next.detalle = d.detalle as typeof next.detalle;
       // Tronco (pedestal): lados y adopción manual del armado. Viajan planos
       // en el guardado (tanto el hecho desde resultados como desde el form).
       const numOrUndef = (v: unknown): number | undefined =>
@@ -714,6 +717,9 @@ export default function BasesForm() {
       tensorAdopt: state.tensorAdopt,
       tensorAdoptX: state.tensorAdoptX,
       tensorAdoptY: state.tensorAdoptY,
+      equilibrioX: state.equilibrioX,
+      equilibrioY: state.equilibrioY,
+      detalle: state.detalle,
       // Tronco (pedestal) — adopción manual del armado.
       troncoNEsq: state.troncoNEsq,
       troncoNCarasX: state.troncoNCarasX,

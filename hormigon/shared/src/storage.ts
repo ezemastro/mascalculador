@@ -285,6 +285,26 @@ export interface BaseTensorAdopcion {
   diam?: number; // mm
 }
 
+/** Armadura adoptada de una viga de equilibrio (base de esquina). */
+export interface VigaEquilibrioAdopcion {
+  sup: { qty: number; diam: number };
+  inf: { qty: number; diam: number };
+  /** Estribos dentro de la zapata y en el tramo; separación en cm. */
+  vol: { legs: number; diam: number; sep: number };
+  tramo: { legs: number; diam: number; sep: number };
+}
+
+/** Opciones del detallado de una base (medidas en mm). */
+export interface DetalleBaseOpciones {
+  rec?: number;
+  recTronco?: number;
+  /** Ancho de la columna vecina a la que llega la viga o el tensor. */
+  vecinaX?: number;
+  vecinaY?: number;
+  empalme?: "compresion" | "traccion";
+  iguales?: number;
+}
+
 export interface BasesFormState {
   qa: number;
   Df: number;
@@ -339,6 +359,9 @@ export interface BasesFormState {
   tensorAdopt?: BaseTensorAdopcion;
   tensorAdoptX?: BaseTensorAdopcion;
   tensorAdoptY?: BaseTensorAdopcion;
+  equilibrioX?: VigaEquilibrioAdopcion;
+  equilibrioY?: VigaEquilibrioAdopcion;
+  detalle?: DetalleBaseOpciones;
   // Tronco (pedestal) — lados del apoyo (cm) y adopción manual del armado.
   troncoBx?: number;
   troncoBy?: number;

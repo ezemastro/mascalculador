@@ -167,7 +167,7 @@ export function ldTraccion(
 }
 
 /** Cantidad de barras por capa, de abajo hacia arriba. */
-function capas(cant: number, db: number, ancho: number): number[] {
+export function capas(cant: number, db: number, ancho: number): number[] {
   const sep = Math.max(25, db);
   const max = Math.max(2, Math.floor((ancho + sep) / (db + sep)));
   const out: number[] = [];
