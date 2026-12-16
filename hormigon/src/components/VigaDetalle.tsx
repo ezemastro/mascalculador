@@ -9,33 +9,23 @@ import {
   type Posicion,
   type SeccionDetalle,
 } from "../lib/viga-detalle";
+import {
+  cm,
+  enFilas,
+  num,
+  puntosSeccion,
+  rotuloBarra,
+  ubicaciones,
+  NOTA_DOBLADO,
+  type BarraEnFila,
+} from "../lib/viga-dibujo";
+import { exportarVigaDxf } from "../lib/viga-dxf";
+import { kgPerM } from "../lib/computo";
 
 const TXT = "var(--color-text)";
 const MUTED = "var(--color-text-muted)";
 const FONDO = "var(--color-surface-alt)";
 const ACERO = "var(--color-primary)";
-
-const num = (v: number, d = 2) =>
-  v.toLocaleString("es-AR", {
-    minimumFractionDigits: d,
-    maximumFractionDigits: d,
-  });
-const cm = (mm: number) =>
-  (mm / 10).toLocaleString("es-AR", {
-    maximumFractionDigits: 1,
-    useGrouping: false,
-  });
-
-/** "Estribos tramo 1", "Estribos tramo 2" → "Estribos tramo 1, 2". */
-function ubicaciones(lista: string[]): string {
-  const grupos = new Map<string, string[]>();
-  for (const u of lista) {
-    const k = u.lastIndexOf(" ");
-    const g = u.slice(0, k);
-    grupos.set(g, [...(grupos.get(g) ?? []), u.slice(k + 1)]);
-  }
-  return [...grupos].map(([g, n]) => `${g} ${n.join(", ")}`).join(" · ");
-}
 
 /** Número de posición dentro de un círculo. */
 function Marca({ x, y, n }: { x: number; y: number; n: number }) {
@@ -71,32 +61,13 @@ function Alzado({ det, h }: { det: DetalleViga; h: number }) {
   const X = (mm: number) => M + (mm - det.x0) * esc;
   const FILA = 36;
 
-  const rotulo = (b: BarraUbicada) =>
-    `${b.cant} Ø${b.diam}  L = ${num(b.largo / 1000)} m`;
-  // Ubica cada barra en la primera fila donde no se pisa con otra.
-  const enFilas = (barras: BarraUbicada[]) => {
-    const ocupado: [number, number][][] = [];
-    return barras.map((b) => {
-      const a = X(b.x0);
-      const z = X(b.x1);
-      const ancho = rotulo(b).length * 6.4 + 26;
-      const medio = Math.min(
-        Math.max((a + z) / 2, M + ancho / 2),
-        W - M - ancho / 2,
-      );
-      const ini = Math.min(a, medio - ancho / 2) - 6;
-      const fin = Math.max(z, medio + ancho / 2) + 6;
-      let fila = 0;
-      while (ocupado[fila]?.some(([p, q]) => ini < q && fin > p)) fila++;
-      (ocupado[fila] ??= []).push([ini, fin]);
-      return { b, a, z, medio, ancho, fila };
-    });
-  };
-  const sup = enFilas([
+  const filas = (barras: BarraUbicada[]) =>
+    enFilas(barras, X, M, W - M, 6.4, 26, 6);
+  const sup = filas([
     ...det.barras.filter((b) => b.tipo === "apoyo"),
     ...det.barras.filter((b) => b.tipo === "percha"),
   ]);
-  const inf = enFilas(det.barras.filter((b) => b.tipo === "inf"));
+  const inf = filas(det.barras.filter((b) => b.tipo === "inf"));
   const nSup = Math.max(0, ...sup.map((s) => s.fila + 1));
   const nInf = Math.max(0, ...inf.map((s) => s.fila + 1));
 
@@ -107,7 +78,7 @@ function Alzado({ det, h }: { det: DetalleViga; h: number }) {
   const H = yCotas + 44;
 
   const dibujar = (
-    { b, a, z, medio, ancho }: (typeof sup)[number],
+    { b, a, z, medio, ancho }: BarraEnFila,
     y: number,
     dir: 1 | -1,
   ) => {
@@ -123,7 +94,7 @@ function Alzado({ det, h }: { det: DetalleViga; h: number }) {
         />
         <Marca x={medio - ancho / 2 + 10} y={y - 11} n={b.pos} />
         <text x={medio - ancho / 2 + 24} y={y - 7} fontSize={12} fill={TXT}>
-          {rotulo(b)}
+          {rotuloBarra(b)}
         </text>
       </g>
     );
@@ -290,48 +261,6 @@ function Corte({
   const hh = h * k;
   const ox = (170 - w) / 2;
   const oy = 8;
-  const de = s.estribo?.diam ?? 0;
-  const interno = rec + de;
-
-  // Barras de mayor a menor, repartidas por capas; las esquinas van primero
-  // con la percha (arriba) o con la propia barra inferior.
-  const puntos = (
-    barras: number[],
-    capas: number[],
-    arriba: boolean,
-  ): { x: number; y: number; r: number }[] => {
-    const out: { x: number; y: number; r: number }[] = [];
-    const dMax = Math.max(0, ...barras);
-    let idx = 0;
-    capas.forEach((n, c) => {
-      const fila = barras.slice(idx, idx + n);
-      idx += n;
-      // En la primera capa superior, dos perchas a las esquinas.
-      const orden =
-        arriba && c === 0 && n > 2
-          ? [fila[0], ...fila.slice(2), fila[1]]
-          : fila;
-      const prof = interno + c * (dMax + 25);
-      orden.forEach((db, q) => {
-        const x0 = interno + db / 2;
-        const x =
-          n === 1
-            ? c === 0
-              ? bw / 2
-              : x0
-            : x0 + (q * (bw - 2 * x0)) / (n - 1);
-        const y = prof + db / 2;
-        out.push({
-          x: x * k,
-          y: (arriba ? y : h - y) * k,
-          r: Math.max((db / 2) * k, 1.6),
-        });
-      });
-    });
-    return out;
-  };
-  const sup = s.sup.flatMap((b) => Array<number>(b.cant).fill(b.diam));
-  const inf = Array<number>(s.inf.cant).fill(s.inf.diam);
   const ramas = s.estribo ? Math.max(0, s.estribo.ramas - 2) : 0;
   const r0 = rec * k;
 
@@ -377,11 +306,14 @@ function Corte({
               />
             );
           })}
-          {[
-            ...puntos(sup, s.supCapas, true),
-            ...puntos(inf, s.inf.capas, false),
-          ].map((p, q) => (
-            <circle key={q} cx={p.x} cy={p.y} r={p.r} fill={ACERO} />
+          {puntosSeccion(s, bw, h, rec).map((p, q) => (
+            <circle
+              key={q}
+              cx={p.x * k}
+              cy={p.y * k}
+              r={Math.max((p.diam / 2) * k, 1.6)}
+              fill={ACERO}
+            />
           ))}
           <text
             x={w / 2}
@@ -458,8 +390,10 @@ function Croquis({ p }: { p: Posicion }) {
         </text>
       </svg>
     );
-  const L = p.forma !== "recta";
-  const U = p.forma === "U";
+  // Mismo sentido que en el alzado: inferiores con ganchos hacia arriba,
+  // superiores hacia abajo, y cada gancho en su extremo.
+  const y = p.haciaArriba ? 24 : 16;
+  const yg = p.haciaArriba ? 8 : 32;
   return (
     <svg
       viewBox="0 0 170 40"
@@ -468,19 +402,19 @@ function Croquis({ p }: { p: Posicion }) {
       aria-label={`Barra ${p.forma}, ${cm(p.a)} cm`}
     >
       <path
-        d={`${L ? "M30,8 L30,24" : "M30,24"} L140,24${U ? " L140,8" : ""}`}
+        d={`${p.ganchoIzq ? `M30,${yg} L30,${y}` : `M30,${y}`} L140,${y}${p.ganchoDer ? ` L140,${yg}` : ""}`}
         {...linea}
       />
-      <text x={85} y={37} textAnchor="middle" {...t}>
+      <text x={85} y={p.haciaArriba ? 37 : 11} textAnchor="middle" {...t}>
         {cm(p.a)}
       </text>
-      {L && (
-        <text x={26} y={19} textAnchor="end" {...t}>
+      {p.ganchoIzq && (
+        <text x={26} y={p.haciaArriba ? 19 : 28} textAnchor="end" {...t}>
           {cm(p.b)}
         </text>
       )}
-      {U && (
-        <text x={144} y={19} {...t}>
+      {p.ganchoDer && (
+        <text x={144} y={p.haciaArriba ? 19 : 28} {...t}>
           {cm(p.b)}
         </text>
       )}
@@ -527,12 +461,10 @@ export default function VigaDetalle({
     () => resumenAcero(det.posiciones, iguales),
     [det, iguales],
   );
-  const kgPos = (p: Posicion) => {
-    const r = resumen.find((q) => q.diam === p.diam);
-    return r && r.metros > 0
-      ? (r.kg / r.metros) * ((p.cant * iguales * p.largo) / 1000)
-      : 0;
-  };
+  const kgPos = (p: Posicion) =>
+    kgPerM(p.diam) * ((p.cant * iguales * p.largo) / 1000);
+  const boton =
+    "rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-semibold text-text-muted transition-colors hover:bg-surface-alt hover:text-text";
   const th = "py-2 px-2 font-semibold";
   const td = "py-1.5 px-2 text-right tabular-nums";
 
@@ -544,13 +476,27 @@ export default function VigaDetalle({
             Detallado de la viga{nombre ? ` ${nombre}` : ""} — {cm(datos.bw)}×
             {cm(datos.h)} cm
           </h2>
-          <button
-            type="button"
-            onClick={imprimirDetalle}
-            className="rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-semibold text-text-muted transition-colors hover:bg-surface-alt hover:text-text"
-          >
-            Imprimir detalle y planilla
-          </button>
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <button
+              type="button"
+              onClick={() =>
+                exportarVigaDxf({
+                  det,
+                  nombre,
+                  bw: datos.bw,
+                  h: datos.h,
+                  rec,
+                  iguales,
+                })
+              }
+              className={boton}
+            >
+              Exportar a AutoCAD
+            </button>
+            <button type="button" onClick={imprimirDetalle} className={boton}>
+              Imprimir detalle y planilla
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap gap-4 items-end mb-4">
           <label className="flex flex-col gap-1">
@@ -697,9 +643,7 @@ export default function VigaDetalle({
           </table>
         </div>
         <p className="text-xs text-text-muted mt-3">
-          Medidas exteriores de la barra; el largo de corte descuenta los
-          dobleces. Ganchos a 90° con cola de 12·Ø y diámetro de doblado 6·Ø;
-          estribos con ganchos a 135°, cola de 10·Ø y diámetro de doblado 4·Ø.
+          {NOTA_DOBLADO}{" "}
           Barras superiores de apoyo hasta el momento nulo de la envolvente más
           el mayor entre d, 12·Ø y ln/16 (CIRSOC 201-05, cap. 12). Sin barras
           dobladas a 45°: el corte lo toman los estribos.

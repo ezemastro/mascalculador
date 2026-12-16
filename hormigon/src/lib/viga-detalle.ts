@@ -53,6 +53,11 @@ export interface Posicion {
    *  (o alto del estribo). */
   a: number;
   b: number;
+  /** Sentido en la viga: ganchos hacia arriba (inferiores) o hacia abajo, y en
+   *  qué extremo están. Barras iguales pero espejadas son posiciones distintas. */
+  haciaArriba: boolean;
+  ganchoIzq: boolean;
+  ganchoDer: boolean;
   cant: number;
   largo: number; // largo de corte, con empalmes
   empalmes: number;
@@ -196,9 +201,17 @@ export function detallarViga(p: DetalleInput): DetalleViga {
     largoNeto: number,
     lapso: number,
     ubic: string,
+    sentido = { haciaArriba: true, ganchoIzq: false, ganchoDer: false },
   ): Posicion => {
     let po = posiciones.find(
-      (q) => q.diam === diam && q.forma === forma && q.a === a && q.b === b,
+      (q) =>
+        q.diam === diam &&
+        q.forma === forma &&
+        q.a === a &&
+        q.b === b &&
+        q.haciaArriba === sentido.haciaArriba &&
+        q.ganchoIzq === sentido.ganchoIzq &&
+        q.ganchoDer === sentido.ganchoDer,
     );
     if (!po) {
       const empalmes =
@@ -211,6 +224,7 @@ export function detallarViga(p: DetalleInput): DetalleViga {
         forma,
         a,
         b,
+        ...sentido,
         cant: 0,
         largo: ceilTo(largoNeto, 10) + empalmes * lapso,
         empalmes,
@@ -257,6 +271,11 @@ export function detallarViga(p: DetalleInput): DetalleViga {
       largoDoblada(a, b, ng, diam),
       lapso,
       ubic,
+      {
+        haciaArriba: ng === 0 || tipo === "inf",
+        ganchoIzq: gi,
+        ganchoDer: gd,
+      },
     );
     barras.push({
       pos: po.pos,
