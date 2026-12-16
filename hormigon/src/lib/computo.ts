@@ -124,7 +124,7 @@ function stirrupPerimeterMm(
   const w = bCm * 10 - 2 * c;
   const hh = hCm * 10 - 2 * c;
   let per = 2 * (w + hh) + 2 * HOOK_D * diam;
-  const ties = Math.max(0, (legs - 2) / 2);
+  const ties = Math.max(0, legs - 2); // un travesaño por rama interior
   per += ties * (hh + 2 * HOOK_D * diam);
   return per;
 }
@@ -246,7 +246,7 @@ export function computoViga(p: {
       const w = p.bwMm - 2 * c;
       const hh = p.hMm - 2 * c;
       let perStirrup = 2 * (w + hh) + 2 * HOOK_D * d; // mm
-      const ties = Math.max(0, (legs - 2) / 2);
+      const ties = Math.max(0, legs - 2); // un travesaño por rama interior
       perStirrup += ties * (hh + 2 * HOOK_D * d);
       const count = Math.floor((L * 1000) / s) + 1;
       acc.bar(d, count, perStirrup / 1000);
