@@ -37,7 +37,7 @@ export interface PileCapInput {
   tieBarD?: number;
   /** barras por tirante elegidas por el usuario (opcional). */
   tieBarN?: number;
-  /** Opciones del detallado; no intervienen en el cálculo. */
+  /** Opciones del detallado. El recubrimiento interviene en el anclaje. */
   detalle?: import("@mascalculador/shared").DetalleCabezalOpciones;
 }
 
@@ -91,7 +91,7 @@ export interface PileCapResult {
   tieOK: boolean;
   ld: number; // cm — desarrollo recto
   ldc: number; // cm — desarrollo con gancho 90°
-  anclaje: number; // cm — largo disponible desde el eje del pilote
+  anclaje: number; // cm — del eje del pilote a la punta de la barra
   anclajeOK: boolean; // alcanza recto
   anclajeGanchoOK: boolean; // alcanza con gancho
   punCol: PileCapCheck;
@@ -118,6 +118,39 @@ function f1(n: number): string {
 }
 function f2(n: number): string {
   return fmt(n, 2);
+}
+
+/** Recubrimiento lateral y superior si no se eligió otro (mm). */
+export const REC_CABEZAL = 50;
+
+/** Ancho que ocupan los tirantes, largo de la barra y anclaje disponible desde
+ *  el eje del pilote exterior, ya descontado el recubrimiento. Todo en mm.
+ *  En el triángulo manda la barra de más adentro, que es la más corta porque
+ *  los bordes son inclinados; todas se cortan con ese largo. */
+export function geometriaTirante(p: {
+  tipo: PileCapTipo;
+  L1: number;
+  L2: number;
+  Dp: number;
+  s: number;
+  rec: number;
+  cant: number;
+  diam: number;
+}): { ancho: number; largo: number; disponible: number } {
+  const { rec, diam, cant, L1 } = p;
+  const tri = p.tipo === "triangulo";
+  const eje = ((L1 - p.s) * Math.sqrt(3)) / 6; // del lado al eje del tirante
+  const sepMin = Math.max(25, diam);
+  const junto = cant * diam + (cant - 1) * sepMin;
+  const maximo = tri ? 2 * (eje - rec) : p.L2 - 2 * rec;
+  const ancho = Math.max(
+    Math.min(Math.max(p.Dp, junto), maximo),
+    2 * diam + sepMin,
+  );
+  const margen = tri ? (eje + ancho / 2 + 2 * rec) / Math.sqrt(3) : rec;
+  const largo = Math.floor((L1 - 2 * margen) / 10 + 1e-6) * 10;
+  const entrePilotes = p.tipo === "linea3" ? 2 * p.s : p.s;
+  return { ancho, largo, disponible: (largo - entrePilotes) / 2 };
 }
 
 const PHI_C = 0.75; // hormigón (bielas, nudos, cortante)
@@ -376,15 +409,18 @@ export function designPileCap(input: PileCapInput): PileCapResult {
   const ldcMM = Math.max((0.24 * fy * dbMM) / Math.sqrt(fc), 8 * dbMM, 150);
   const ld = ldMM / 10;
   const ldc = ldcMM / 10;
-  // En el triángulo se mide a lo largo del tirante: su recta, paralela al lado
-  // y a (L1 − s)·√3/6 de él, corta el borde inclinado a (L1 − s)/6 del vértice;
-  // el pilote está a (L1 − s)/2, así que quedan (L1 − s)/3.
-  const anclaje =
-    tipo === "rect2"
-      ? L1 / 2 - s / 2
-      : tipo === "linea3"
-        ? L1 / 2 - s
-        : (L1 - s) / 3;
+  const recMM = input.detalle?.rec ?? REC_CABEZAL;
+  const tirante = geometriaTirante({
+    tipo,
+    L1: L1 * 10,
+    L2: L2 * 10,
+    Dp: Dp * 10,
+    s: s * 10,
+    rec: recMM,
+    cant: barN,
+    diam: barD,
+  });
+  const anclaje = tirante.disponible / 10;
   const anclajeOK = anclaje >= ld;
   const anclajeGanchoOK = anclaje >= ldc;
 
@@ -397,7 +433,7 @@ export function designPileCap(input: PileCapInput): PileCapResult {
     `   ldh (gancho 90°) = máx(0.24·fy·db/√f'c; 8·db; 15 cm) = máx(0.24·${fy}·${dbMM}/√${fc}; ${8 * dbMM}; 150) mm = ${f1(ldc)} cm`,
   );
   st.push(
-    `   Disponible desde el eje del pilote al borde${tipo === "triangulo" ? ", a lo largo del tirante: (lado − s)/3" : ""}: ${f1(anclaje)} cm → ${anclajeOK ? "✓ alcanza recto" : anclajeGanchoOK ? "△ recto no alcanza: gancho estándar 90° al final" : "✗ ni recto ni gancho: acortar s, alargar L1 o reducir Ø"}`,
+    `   Barra de ${f1(tirante.largo / 10)} cm (recubrimiento ${f1(recMM / 10)} cm${tipo === "triangulo" ? "; manda la de más adentro, por el borde inclinado" : ""}) → disponible desde el eje del pilote = (${f1(tirante.largo / 10)} − ${f1(tipo === "linea3" ? 2 * s : s)})/2 = ${f1(anclaje)} cm → ${anclajeOK ? "✓ alcanza recto" : anclajeGanchoOK ? "△ recto no alcanza: gancho estándar 90° al final" : "✗ ni recto ni gancho: acortar s, alargar L1 o reducir Ø"}`,
   );
 
   // ── Paso 8: punzonado de la columna ─────────────────────────────────────

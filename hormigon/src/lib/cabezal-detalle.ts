@@ -8,7 +8,12 @@
 // - En el cabezal triangular los tres tirantes se cruzan sobre los pilotes, así
 //   que van en capas sucesivas.
 import type { DetalleCabezalOpciones } from "@mascalculador/shared";
-import type { PileCapResult, PileCapTipo } from "./pilecap-calc";
+import {
+  geometriaTirante,
+  REC_CABEZAL,
+  type PileCapResult,
+  type PileCapTipo,
+} from "./pilecap-calc";
 import { Dibujo } from "./dibujo";
 import { columnaRotulos, zigzag, type Etiqueta } from "./dibujo-util";
 import type { Punto } from "./dxf";
@@ -27,7 +32,6 @@ import { cm, num } from "./viga-dibujo";
 export const NOTA_CABEZAL =
   "Medidas exteriores en cm; largo de corte por el eje de la barra. Los tirantes van por encima de la malla inferior y centrados sobre los pilotes. No incluye las esperas de la columna ni la armadura de los pilotes.";
 
-export const REC_CABEZAL = 50;
 const MALLA = { diam: 8, sep: 150 };
 const R3 = Math.sqrt(3);
 
@@ -45,7 +49,10 @@ export interface CabezalDetalleInput {
   d: number;
   fc: number;
   fy: number;
-  tie: { cant: number; diam: number; uso: number };
+  tie: { cant: number; diam: number };
+  /** Largos de anclaje del cálculo: recto y con gancho. */
+  ld: number;
+  ldh: number;
   rec: number;
 }
 
@@ -127,42 +134,20 @@ export function detallarCabezal(p: CabezalDetalleInput): DetalleCabezal {
   const tri = p.tipo === "triangulo";
   const avisos: string[] = [];
   const { posiciones, agregar } = crearPlanilla(avisos);
-  const [P0] = pilotes(p);
 
   // ---- Tirantes ----
-  const sepMin = Math.max(25, tie.diam);
-  const junto = tie.cant * tie.diam + (tie.cant - 1) * sepMin;
-  const maximo = tri ? 2 * (P0[1] - rec) : p.L2 - 2 * rec;
-  const ancho = Math.max(
-    Math.min(Math.max(p.Dp, junto), maximo),
-    2 * tie.diam + sepMin,
-  );
+  const { ancho, largo: a, disponible } = geometriaTirante({ ...p, ...tie });
   const filas = capas(tie.cant, tie.diam, ancho);
-  // La barra más corta es la de adentro: todas se cortan con ese largo.
-  const [x0, x1] = tramoX(p, P0[1] + (tri ? ancho / 2 : 0));
-  const a = floorTo(x1 - x0, 10);
-  const disponible = P0[0] - (p.L1 - a) / 2;
-  const uso = Math.min(tie.uso, 1);
-  const sep = filas[0] > 1 ? (ancho - tie.diam) / (filas[0] - 1) : ancho;
-  const ld = Math.max(
-    ldTraccion(tie.diam, fc, fy, false, sep >= 2 * tie.diam) * uso,
-    300,
-  );
-  const ldh = Math.max(
-    ((0.24 * fy) / Math.sqrt(fc)) * tie.diam * uso,
-    8 * tie.diam,
-    150,
-  );
-  const conGancho = disponible < ld;
+  const conGancho = disponible < p.ld;
   const gancho = conGancho ? ganchoExterior(tie.diam) : 0;
   const z1 = p.cover + 2 * MALLA.diam + tie.diam / 2;
   const paso = tie.diam + (filas.length > 1 ? 25 : 0);
   const alturaTie = tie.diam + (filas.length - 1) * paso;
   const nTies = tri ? 3 : 1;
   const z = Array.from({ length: nTies }, (_, i) => z1 + i * alturaTie);
-  if (conGancho && disponible < ldh)
+  if (conGancho && disponible < p.ldh)
     avisos.push(
-      `Tirantes: ni con gancho anclan. Ø${tie.diam} necesita ${cm(ceilTo(ldh, 10))} cm desde el eje del pilote y hay ${cm(Math.max(disponible, 0))} cm. Alargá el cabezal o usá barras más finas.`,
+      `Tirantes: ni con gancho anclan. Ø${tie.diam} necesita ${cm(ceilTo(p.ldh, 10))} cm desde el eje del pilote y hay ${cm(Math.max(disponible, 0))} cm. Alargá el cabezal o usá barras más finas.`,
     );
   if (gancho > h - z[nTies - 1] - (filas.length - 1) * paso - rec)
     avisos.push(
@@ -252,11 +237,9 @@ export function datosCabezal(
     d: r.d * 10,
     fc: i.fc,
     fy: i.fy,
-    tie: {
-      cant: r.barN,
-      diam: r.barD,
-      uso: r.AsNec / Math.max(r.AsProv, 1e-6),
-    },
+    tie: { cant: r.barN, diam: r.barD },
+    ld: r.ld * 10,
+    ldh: r.ldc * 10,
     rec: o.rec ?? REC_CABEZAL,
   };
 }
