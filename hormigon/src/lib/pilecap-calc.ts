@@ -373,19 +373,18 @@ export function designPileCap(input: PileCapInput): PileCapResult {
   const dbMM = barD;
   const ldCoef = dbMM <= 16 ? 12 / 25 : 3 / 5;
   const ldMM = Math.max((ldCoef * fy * dbMM) / Math.sqrt(fc), 300);
-  const ldcMM = Math.max(
-    (0.24 * fy * dbMM) / Math.sqrt(fc),
-    8 * dbMM,
-    150,
-  );
+  const ldcMM = Math.max((0.24 * fy * dbMM) / Math.sqrt(fc), 8 * dbMM, 150);
   const ld = ldMM / 10;
   const ldc = ldcMM / 10;
+  // En el triángulo se mide a lo largo del tirante: su recta, paralela al lado
+  // y a (L1 − s)·√3/6 de él, corta el borde inclinado a (L1 − s)/6 del vértice;
+  // el pilote está a (L1 − s)/2, así que quedan (L1 − s)/3.
   const anclaje =
     tipo === "rect2"
       ? L1 / 2 - s / 2
       : tipo === "linea3"
         ? L1 / 2 - s
-        : (L1 - s) / 2;
+        : (L1 - s) / 3;
   const anclajeOK = anclaje >= ld;
   const anclajeGanchoOK = anclaje >= ldc;
 
@@ -398,7 +397,7 @@ export function designPileCap(input: PileCapInput): PileCapResult {
     `   ldh (gancho 90°) = máx(0.24·fy·db/√f'c; 8·db; 15 cm) = máx(0.24·${fy}·${dbMM}/√${fc}; ${8 * dbMM}; 150) mm = ${f1(ldc)} cm`,
   );
   st.push(
-    `   Disponible desde el eje del pilote al borde: ${f1(anclaje)} cm → ${anclajeOK ? "✓ alcanza recto" : anclajeGanchoOK ? "△ recto no alcanza: gancho estándar 90° al final" : "✗ ni recto ni gancho: acortar s, alargar L1 o reducir Ø"}`,
+    `   Disponible desde el eje del pilote al borde${tipo === "triangulo" ? ", a lo largo del tirante: (lado − s)/3" : ""}: ${f1(anclaje)} cm → ${anclajeOK ? "✓ alcanza recto" : anclajeGanchoOK ? "△ recto no alcanza: gancho estándar 90° al final" : "✗ ni recto ni gancho: acortar s, alargar L1 o reducir Ø"}`,
   );
 
   // ── Paso 8: punzonado de la columna ─────────────────────────────────────
