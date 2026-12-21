@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { DecimalInput, type DetalleBaseOpciones } from "@mascalculador/shared";
 import {
   detallarBase,
@@ -8,30 +8,22 @@ import {
   dibujarVigaBaseSeccion,
   nombreViga,
   NOTA_BASE,
+  NOTA_VIGA_CABEZAL,
   REC_BASE,
   REC_TRONCO,
   type BaseDetalleInput,
   type VigaBase,
 } from "../lib/base-detalle";
 import { dibujarColumnaSeccion } from "../lib/columna-detalle";
-import { aEspacio, type Dibujo } from "../lib/dibujo";
-import { armarDxf, descargarDxf } from "../lib/planilla-dxf";
+import { exportarDetalle } from "../lib/exportar-detalle";
 import { cm } from "../lib/viga-dibujo";
+import Campo from "./Campo";
 import DetalleMarco from "./DetalleMarco";
 import DibujoSvg from "./DibujoSvg";
 import PlanillaDoblado from "./PlanillaDoblado";
 
 const acotar = (v: number, min: number, max: number) =>
   Math.min(Math.max(v, min), max);
-
-function Campo({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs text-text-muted">{label}</span>
-      {children}
-    </label>
-  );
-}
 
 /** Detallado de una base: planta, cortes, vigas o tensores y planilla. */
 export default function BaseDetalle({
@@ -62,7 +54,11 @@ export default function BaseDetalle({
   } satisfies BaseDetalleInput);
   const p = useMemo(() => JSON.parse(clave) as BaseDetalleInput, [clave]);
   const det = useMemo(() => detallarBase(p), [p]);
-  const titulo = `Base${nombre ? ` ${nombre}` : ""} - ${cm(p.Lx)}x${cm(p.Ly)}x${cm(p.h)} cm`;
+  const solo = !!p.soloViga;
+  const elemento = solo ? "Viga de fundación" : "Base";
+  const plural = solo ? "vigas" : "bases";
+  const nota = solo ? NOTA_VIGA_CABEZAL : NOTA_BASE;
+  const titulo = `${elemento}${nombre ? ` ${nombre}` : ""} - ${solo ? `${cm(p.vigas[0].b)}x${cm(p.vigas[0].h)}` : `${cm(p.Lx)}x${cm(p.Ly)}x${cm(p.h)}`} cm`;
 
   /** Todos los dibujos; con `dxf`, los textos van al tamaño de AutoCAD. */
   const dibujos = useMemo(() => {
@@ -111,34 +107,20 @@ export default function BaseDetalle({
 
   function exportar() {
     const x = dibujos.dxf();
-    const lista: Dibujo[] = [
-      x.planta,
-      ...x.cortes,
-      ...(x.tronco ? [x.tronco] : []),
-      ...x.vigas.flatMap((v) => [v.alzado, v.seccion]),
-    ];
-    let dy = 0;
-    let e: ReturnType<typeof aEspacio> | undefined;
-    for (const q of lista) {
-      const [, y0, , y1] = q.extension();
-      e = aEspacio(q, e, dy - y1);
-      dy -= y1 - y0 + 50;
-    }
-    descargarDxf(
-      `Base ${nombre ?? ""}`,
-      armarDxf(e!, {
-        titulo,
-        plural: "bases",
-        iguales,
-        posiciones: det.posiciones,
-        nota: NOTA_BASE,
-      }),
+    exportarDetalle(
+      `${elemento} ${nombre ?? ""}`,
+      [
+        ...(solo ? [] : [x.planta, ...x.cortes]),
+        ...(x.tronco ? [x.tronco] : []),
+        ...x.vigas.flatMap((v) => [v.alzado, v.seccion]),
+      ],
+      { titulo, plural, iguales, posiciones: det.posiciones, nota },
     );
   }
 
   return (
     <DetalleMarco
-      titulo={`Detallado de la base${nombre ? ` ${nombre}` : ""}`}
+      titulo={`Detallado de la ${solo ? "viga" : "base"}${nombre ? ` ${nombre}` : ""}`}
       avisos={avisos}
       onExportar={exportar}
       opciones={
@@ -150,26 +132,32 @@ export default function BaseDetalle({
               className="w-24"
             />
           </Campo>
-          <Campo label="Recubr. del tronco (cm)">
-            <DecimalInput
-              value={p.recTronco / 10}
-              onChange={(v) => cambiar({ recTronco: acotar(v * 10, 20, 80) })}
-              className="w-24"
-            />
-          </Campo>
-          <Campo label="Empalme con la columna">
-            <select
-              value={p.empalme}
-              onChange={(e) =>
-                cambiar({
-                  empalme: e.target.value as DetalleBaseOpciones["empalme"],
-                })
-              }
-            >
-              <option value="compresion">Compresión</option>
-              <option value="traccion">Tracción, Clase B</option>
-            </select>
-          </Campo>
+          {!solo && (
+            <>
+              <Campo label="Recubr. del tronco (cm)">
+                <DecimalInput
+                  value={p.recTronco / 10}
+                  onChange={(v) =>
+                    cambiar({ recTronco: acotar(v * 10, 20, 80) })
+                  }
+                  className="w-24"
+                />
+              </Campo>
+              <Campo label="Empalme con la columna">
+                <select
+                  value={p.empalme}
+                  onChange={(e) =>
+                    cambiar({
+                      empalme: e.target.value as DetalleBaseOpciones["empalme"],
+                    })
+                  }
+                >
+                  <option value="compresion">Compresión</option>
+                  <option value="traccion">Tracción, Clase B</option>
+                </select>
+              </Campo>
+            </>
+          )}
           {p.vigas.map((v) => (
             <Campo key={v.eje} label={`Columna vecina en ${v.eje} (cm)`}>
               <DecimalInput
@@ -187,7 +175,7 @@ export default function BaseDetalle({
               />
             </Campo>
           ))}
-          <Campo label="Bases iguales">
+          <Campo label={solo ? "Vigas iguales" : "Bases iguales"}>
             <DecimalInput
               value={iguales}
               onChange={(v) =>
@@ -201,39 +189,41 @@ export default function BaseDetalle({
       planilla={
         <PlanillaDoblado
           titulo={nombre ?? ""}
-          plural="bases"
+          plural={plural}
           iguales={iguales}
           posiciones={det.posiciones}
-          nota={NOTA_BASE}
+          nota={nota}
         />
       }
     >
-      <div className="grid gap-6 items-center sm:grid-cols-2 print:grid-cols-2">
-        <DibujoSvg
-          dibujo={D.planta}
-          titulo="Planta de la base"
-          className="mx-auto w-full max-h-[560px] print:max-h-[9.5cm]"
-        />
-        {D.tronco && (
+      {!solo && (
+        <div className="grid gap-6 items-center sm:grid-cols-2 print:grid-cols-2">
           <DibujoSvg
-            dibujo={D.tronco}
-            titulo="Corte del tronco"
-            className="mx-auto w-full max-h-[380px] print:max-h-[7cm]"
-          />
-        )}
-        {D.cortes.map((c, i) => (
-          <DibujoSvg
-            key={i}
-            dibujo={c}
-            titulo={`Corte ${i ? "Y" : "X"} de la base`}
+            dibujo={D.planta}
+            titulo="Planta de la base"
             className="mx-auto w-full max-h-[560px] print:max-h-[9.5cm]"
           />
-        ))}
-      </div>
+          {D.tronco && (
+            <DibujoSvg
+              dibujo={D.tronco}
+              titulo="Corte del tronco"
+              className="mx-auto w-full max-h-[380px] print:max-h-[7cm]"
+            />
+          )}
+          {D.cortes.map((c, i) => (
+            <DibujoSvg
+              key={i}
+              dibujo={c}
+              titulo={`Corte ${i ? "Y" : "X"} de la base`}
+              className="mx-auto w-full max-h-[560px] print:max-h-[9.5cm]"
+            />
+          ))}
+        </div>
+      )}
       {D.vigas.map((v, i) => (
         <div
           key={i}
-          className={`mt-8 flex flex-col gap-4 break-inside-avoid ${i === 0 ? "print:break-before-page" : ""}`}
+          className={`mt-8 flex flex-col gap-4 break-inside-avoid ${i === 0 && !solo ? "print:break-before-page" : ""}`}
         >
           <div className="overflow-x-auto">
             <DibujoSvg
@@ -251,9 +241,11 @@ export default function BaseDetalle({
       ))}
       <p className="text-xs text-text-muted mt-2">
         Medidas en cm. El número en círculo es la posición en la planilla.
-        Debajo de cada corte está la barra de la parrilla suelta, con sus
-        ganchos si los necesita.
-        {p.vigas.some((v) => v.clase === "viga") &&
+        {solo
+          ? " El cabezal se dibuja solo como referencia, con la altura de la viga."
+          : " Debajo de cada corte está la barra de la parrilla suelta, con sus ganchos si los necesita."}
+        {!solo &&
+          p.vigas.some((v) => v.clase === "viga") &&
           " Las vigas se dibujan con el fondo al nivel del fondo de la base."}
       </p>
     </DetalleMarco>

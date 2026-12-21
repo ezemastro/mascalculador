@@ -76,6 +76,8 @@ export interface MuroInput {
   // Si un grupo está presente, el motor sobreescribe la selección automática
   // con ese Ø/separación y recalcula As provisto, verificaciones y cómputo.
   adopcion?: MuroAdopcion;
+  /** Opciones del detallado; no intervienen en el cálculo. */
+  detalle?: import("@mascalculador/shared").DetalleMuroOpciones;
 }
 
 /** Grupo de armadura adoptado manualmente: Ø (mm), separación (cm) y,

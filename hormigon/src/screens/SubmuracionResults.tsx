@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { MainLayout, PrintButton } from "@mascalculador/shared";
+import MuroDetalle from "../components/MuroDetalle";
+import { datosSubmuracion } from "../lib/muro-detalle";
 import ScreenHeader from "../components/ScreenHeader";
 import { EsfuerzoDiagram, SubmuracionSketch } from "../components/SubmuracionDiagram";
 import { saveBeam, updateSave } from "../lib/storage";
@@ -71,7 +73,7 @@ export default function SubmuracionResults() {
   const location = useLocation();
   const navigate = useNavigate();
   const loc = location.state as LocationState | null;
-  const input = loc?.input ?? null;
+  const [input, setInput] = useState(loc?.input ?? null);
   const [savedId, setSavedId] = useState<string | null>(loc?.loadedSaveId ?? null);
   const [savedName, setSavedName] = useState<string | null>(loc?.loadedSaveName ?? null);
   const [etapaSel, setEtapaSel] = useState<string>("env");
@@ -699,6 +701,15 @@ export default function SubmuracionResults() {
               {bulbos.pasos.join("\n")}
             </div>
           </Card>
+        )}
+
+        {dis && (
+          <MuroDetalle
+            nombre={savedName}
+            datos={datosSubmuracion(input, r, normalizarDiseno(input.diseno), dis, input.detalle ?? {})}
+            opciones={input.detalle ?? {}}
+            onOpciones={(detalle) => setInput((q) => (q ? { ...q, detalle } : q))}
+          />
         )}
 
         {comp && (

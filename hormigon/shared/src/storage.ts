@@ -294,6 +294,22 @@ export interface VigaEquilibrioAdopcion {
   tramo: { legs: number; diam: number; sep: number };
 }
 
+/** Opciones del detallado de un muro o submuración (mm). */
+export interface DetalleMuroOpciones {
+  /** Largo total del muro. */
+  largo?: number;
+  /** Ancho de batache; 0 = horizontales corridas. */
+  batache?: number;
+  /** Submuración: verticales empalmadas en cada etapa. */
+  porEtapas?: boolean;
+}
+
+/** Opciones del detallado de un cabezal sobre pilotes. */
+export interface DetalleCabezalOpciones {
+  rec?: number; // mm — recubrimiento lateral y superior
+  iguales?: number;
+}
+
 /** Opciones del detallado de una base (medidas en mm). */
 export interface DetalleBaseOpciones {
   rec?: number;
@@ -423,6 +439,7 @@ export interface CabezalFormState {
   /** Adopción de armadura de la viga de fundación (viaja por el state para
    *  sobrevivir al ciclo guardar → recargar → re-dimensionar). Opcionales. */
   vigaSupQty?: number;
+  detalle?: DetalleBaseOpciones;
   vigaSupDiam?: number;
   vigaInfQty?: number;
   vigaInfDiam?: number;
@@ -488,6 +505,7 @@ export interface PileCapFormState {
   tieBarD?: number;
   /** cantidad de barras por tirante elegida por el usuario (opcional). */
   tieBarN?: number;
+  detalle?: DetalleCabezalOpciones;
   fc: number;
   fy: number;
   cover?: number;
@@ -571,6 +589,7 @@ export interface MuroFormState {
   x_P_vec?: number; // m
   D_vec?: number; // m — profundidad de apoyo desde el coronamiento
   adopcion?: MuroAdopcion; // override manual de armaduras (persistido en el save)
+  detalle?: DetalleMuroOpciones;
 }
 
 export function saveLastMuroFormState(state: MuroFormState): void {

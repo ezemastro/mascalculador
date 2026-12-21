@@ -256,6 +256,10 @@ export default function PileCapForm() {
       if (f.tipo === "rect2" || f.tipo === "linea3" || f.tipo === "triangulo") {
         next.tipo = f.tipo;
       }
+      next.detalle =
+        f.detalle && typeof f.detalle === "object"
+          ? (f.detalle as typeof next.detalle)
+          : undefined;
       if (typeof f.columnId === "string") setColumnId(f.columnId);
       if (typeof f.columnName === "string") setColumnName(f.columnName);
       return next;

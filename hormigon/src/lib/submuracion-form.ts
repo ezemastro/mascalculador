@@ -59,6 +59,7 @@ export function normalizarSubmuracion(d: Record<string, unknown>): SubmuracionIn
     gammaF: num(f.gammaF, 1.6),
     diseno: normalizarDiseno(f.diseno),
     bulbo: normalizarBulbo(f.bulbo),
+    detalle: f.detalle && typeof f.detalle === "object" ? (f.detalle as SubmuracionInput["detalle"]) : undefined,
   };
 }
 

@@ -37,6 +37,8 @@ export interface PileCapInput {
   tieBarD?: number;
   /** barras por tirante elegidas por el usuario (opcional). */
   tieBarN?: number;
+  /** Opciones del detallado; no intervienen en el cálculo. */
+  detalle?: import("@mascalculador/shared").DetalleCabezalOpciones;
 }
 
 export interface PileCapCheck {

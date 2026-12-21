@@ -147,7 +147,9 @@ export default function PlanillaDoblado({
         {iguales > 1 ? ` — ${iguales} ${plural} iguales` : ""}
       </h2>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm border-collapse">
+        <table
+          className={`w-full text-sm border-collapse ${posiciones.length > 11 ? "print:text-xs print:[&_svg]:w-[140px]" : ""}`}
+        >
           <thead>
             <tr className="border-b border-border text-xs text-text-muted">
               <th className={`${th} text-left`}>Pos.</th>

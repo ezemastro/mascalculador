@@ -17,6 +17,8 @@ import { saveBeam, updateSave } from "../lib/storage";
 import { pickObraIfNeeded } from "../components/ObraPicker";
 import { computoMuro } from "../lib/computo";
 import ComputoSection from "../components/ComputoSection";
+import MuroDetalle from "../components/MuroDetalle";
+import { datosMuro } from "../lib/muro-detalle";
 
 interface LocationState {
   input: MuroInput;
@@ -1191,6 +1193,13 @@ export default function MuroResults() {
       </section>
 
       {/* Cómputo */}
+      <MuroDetalle
+        nombre={savedName}
+        datos={datosMuro(input, result, input.detalle ?? {})}
+        opciones={input.detalle ?? {}}
+        onOpciones={(detalle) => setInput((q) => (q ? { ...q, detalle } : q))}
+      />
+
       <ComputoSection
         computo={computo}
         note="Por metro lineal. Hormigón = tabique + zapata. Acero según la propuesta del diseño (verticales y horizontales del tabique; transversales y longitudinales de la zapata)."

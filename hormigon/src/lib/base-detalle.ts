@@ -36,6 +36,9 @@ import { cm, num, puntosSeccion } from "./viga-dibujo";
 export const NOTA_BASE =
   "Medidas exteriores en cm; largo de corte por el eje de la barra. Las barras del tronco apoyan con una pata sobre la parrilla y su largo incluye el empalme con la columna, arriba del nivel de piso: en la planilla, la pata es el extremo izquierdo. Estribos y ramas con ganchos a 135° y cola de 10·Ø. No incluye la armadura de la columna vecina ni de su base.";
 
+export const NOTA_VIGA_CABEZAL =
+  "Medidas exteriores en cm; largo de corte por el eje de la barra. Estribos y ramas con ganchos a 135° y cola de 10·Ø. Solo la viga: no incluye el cabezal, los pilotes ni las esperas de las columnas.";
+
 export const REC_BASE = 50;
 export const REC_TRONCO = 40;
 
@@ -96,6 +99,9 @@ export interface BaseDetalleInput {
   rec: number;
   recTronco: number;
   empalme: "compresion" | "traccion";
+  /** Solo la viga de fundación sobre un cabezal de pilotes: comienzo del
+   *  cabezal medido desde la medianera (Lx es su borde más alejado). */
+  soloViga?: { x0: number };
 }
 
 export interface BarraParrilla {
@@ -246,7 +252,7 @@ export function detallarBase(p: BaseDetalleInput): DetalleBase {
     );
   // Bases rectangulares: más barras cortas en la franja central (15.4.4).
   const beta = Math.max(p.Lx, p.Ly) / Math.min(p.Lx, p.Ly);
-  if (beta > 1.1) {
+  if (beta > 1.1 && !p.soloViga) {
     const corta: Eje = p.Lx < p.Ly ? "X" : "Y";
     const q = p.parrilla[corta];
     const franja = Math.min(p.Lx, p.Ly);
@@ -364,7 +370,7 @@ export function detallarBase(p: BaseDetalleInput): DetalleBase {
       pata: ganchoExterior,
       niveles,
     };
-  } else
+  } else if (!p.soloViga)
     avisos.push(
       "La profundidad de fundación no supera la altura de la base: no hay tronco, y las esperas no están en la planilla.",
     );
@@ -828,14 +834,19 @@ export function dibujarVigaBase(
   const tope = Math.max(z1, p.tronco ? Df : hb) + t * 2;
 
   // Base y columnas, en línea fina.
-  d.poli("cotas", [
-    [0, 0],
-    [L, 0],
-    [L, p.talon / 10],
-    [tr, hb],
-    [0, hb],
-    [0, 0],
-  ]);
+  if (p.soloViga) {
+    const xc = p.soloViga.x0 / 10;
+    d.rect("cotas", xc, 0, L - xc, hb);
+    d.texto(Math.max(xc, tr) + t * 0.5, z1 + t * 0.5, t * 0.9, "Cabezal");
+  } else
+    d.poli("cotas", [
+      [0, 0],
+      [L, 0],
+      [L, p.talon / 10],
+      [tr, hb],
+      [0, hb],
+      [0, 0],
+    ]);
   for (const [a, z] of [
     [0, tr],
     [x1 - vec, x1],

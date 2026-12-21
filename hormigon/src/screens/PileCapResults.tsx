@@ -2,11 +2,12 @@
 // tirantes con tarjetas ✓/✗, dibujo del cabezal y cuentas paso a paso.
 import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { MainLayout } from "@mascalculador/shared";
+import { MainLayout, PrintButton } from "@mascalculador/shared";
 import { designPileCap, type PileCapInput } from "../lib/pilecap-calc";
 import { saveBeam, updateSave } from "../lib/storage";
 import { pickObraIfNeeded } from "../components/ObraPicker";
 import ScreenHeader from "../components/ScreenHeader";
+import CabezalDetalle from "../components/CabezalDetalle";
 import PileCapDiagram from "../components/PileCapDiagram";
 
 const f1 = (n: number) => n.toFixed(1);
@@ -169,6 +170,7 @@ export default function PileCapResults() {
         }
         actions={
           <>
+            <PrintButton />
             <button
               type="button"
               onClick={handleSave}
@@ -323,9 +325,8 @@ export default function PileCapResults() {
               </select>
             </label>
             <div className="bg-surface-alt rounded-lg px-4 py-2.5 text-xs text-text">
-              As prov{" "}
-              <b className="tabular-nums">{f2(result.AsProv)}</b> vs As nec{" "}
-              <b className="tabular-nums">{f2(result.AsNec)}</b> cm²{" "}
+              As prov <b className="tabular-nums">{f2(result.AsProv)}</b> vs As
+              nec <b className="tabular-nums">{f2(result.AsNec)}</b> cm²{" "}
               <span
                 className={`ml-1 font-bold ${result.tieOK ? "text-success" : "text-danger"}`}
               >
@@ -345,9 +346,8 @@ export default function PileCapResults() {
             </button>
           </div>
           <p className="mt-3 text-[11px] leading-snug text-text-muted">
-            El resto del cabezal (reparto inferior completo en ambas
-            direcciones y malla superior de retracción) se adopta como malla
-            Fi 8 c/15.
+            El resto del cabezal (reparto inferior completo en ambas direcciones
+            y malla superior de retracción) se adopta como malla Fi 8 c/15.
           </p>
         </section>
 
@@ -525,6 +525,13 @@ export default function PileCapResults() {
           </ul>
         </section>
       </div>
+
+      <CabezalDetalle
+        nombre={savedName}
+        result={result}
+        opciones={input.detalle ?? {}}
+        onOpciones={(detalle) => setInput((q) => (q ? { ...q, detalle } : q))}
+      />
     </MainLayout>
   );
 }

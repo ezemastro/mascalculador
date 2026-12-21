@@ -437,6 +437,12 @@ export default function CabezalForm() {
         const v = f[k] ?? d[k];
         if (typeof v === "number") nextRec[k] = v;
       }
+      // `input` no lo lleva: los guardados de resultados lo tienen en la raíz.
+      const det = d.detalle ?? f.detalle;
+      next.detalle =
+        det && typeof det === "object"
+          ? (det as typeof next.detalle)
+          : undefined;
       return next;
     });
   }
@@ -465,6 +471,7 @@ export default function CabezalForm() {
           subType: "viga-de-fundacion",
           includeSelfWeight: true,
         },
+        detalle: state.detalle,
         vigaSupQty: state.vigaSupQty,
         vigaSupDiam: state.vigaSupDiam,
         vigaInfQty: state.vigaInfQty,

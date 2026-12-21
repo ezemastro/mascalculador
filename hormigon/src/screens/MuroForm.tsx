@@ -228,6 +228,10 @@ export default function MuroForm() {
       } else {
         next.adopcion = undefined;
       }
+      next.detalle =
+        f.detalle && typeof f.detalle === "object"
+          ? (f.detalle as typeof next.detalle)
+          : undefined;
       return next;
     });
   }
