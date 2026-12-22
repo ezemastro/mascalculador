@@ -437,6 +437,7 @@ export function computoMuro(p: {
   horizInt: MuroBarGroup;
   horizExt: MuroBarGroup;
   trans: MuroBarGroup;
+  transSup?: MuroBarGroup | null;
   longInf: MuroBarGroup;
   longSup: MuroBarGroup;
   estribo: MuroBarGroup;
@@ -463,6 +464,7 @@ export function computoMuro(p: {
   // Zapata — barras transversales (span B_zap, separadas en la longitud del
   // muro): n = 100 / sep + 1, cada una de B_zap.
   acc.bar(p.trans.diam, nVert(p.trans), p.B_zap);
+  if (p.transSup) acc.bar(p.transSup.diam, nVert(p.transSup), p.B_zap);
 
   // Zapata — longitudinales inferior y superior (corren en la longitud 1 m,
   // separadas en B_zap): cantidad por metro del grupo (o 100/sep+1 sobre B_zap).

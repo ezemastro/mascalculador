@@ -710,6 +710,7 @@ export default function MuroResults() {
     horizInt: r.horizInt,
     horizExt: r.horizExt,
     trans: r.trans,
+    transSup: r.transSup,
     longInf: r.longInf,
     longSup: r.longSup,
     estribo: r.estribo,
@@ -1136,6 +1137,13 @@ export default function MuroResults() {
             value={`${fmt(r.M_u_zap, 1)}`}
             sub="kN·m/m"
           />
+          {r.talon > 0 && (
+            <DataCard
+              label="M<sub>u</sub> / V<sub>u</sub> talón"
+              value={`${fmt(r.M_u_talon, 1)} / ${fmt(r.Vu_talon, 1)}`}
+              sub="kN·m/m / kN/m · tracción arriba"
+            />
+          )}
           <DataCard
             label="d<sub>zap</sub>"
             value={`${fmt(r.d_zap_cm, 1)}`}
@@ -1156,6 +1164,16 @@ export default function MuroResults() {
             input={input}
             setInput={setInput}
           />
+          {r.transSup && (
+            <BarEditor
+              title="Transversal superior (talón), además de los estribos"
+              grupo="transSup"
+              result={r.transSup}
+              asReq={Math.max(0, r.As_talon_req - r.As_talon_estribos)}
+              input={input}
+              setInput={setInput}
+            />
+          )}
           <BarEditor
             title="Longitudinal inferior (reparto)"
             grupo="longInf"
@@ -1189,6 +1207,15 @@ export default function MuroResults() {
           0.18%). Estribos: corte en la cara del muro Vu = q<sub>u</sub>·vuelo,
           φVc = 0.75·b·d·√f'c/60; Av/s = (Vu−φVc)/(φ·fy·d), s<sub>max</sub> =
           mín(0.5·d, 60) cm.
+          {r.talon > 0 && (
+            <>
+              {" "}
+              Talón: el relleno lo empuja hacia abajo y tracciona la cara de
+              arriba; pide {fmt(r.As_talon_req, 2)} cm²/m y la rama superior de
+              los estribos aporta {fmt(r.As_talon_estribos, 2)} cm²/m
+              {r.transSup ? "." : ", así que no hace falta agregar barras."}
+            </>
+          )}
         </p>
       </section>
 

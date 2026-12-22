@@ -96,6 +96,7 @@ export interface MuroAdopcion {
   horizInt?: MuroAdopcionGrupo; // horizontal interior (tabique)
   horizExt?: MuroAdopcionGrupo; // horizontal exterior (tabique)
   trans?: MuroAdopcionGrupo; // transversal (flexión del vuelo, zapata)
+  transSup?: MuroAdopcionGrupo; // transversal superior (talón, zapata centrada)
   longInf?: MuroAdopcionGrupo; // longitudinal inferior (reparto, zapata)
   longSup?: MuroAdopcionGrupo; // longitudinal superior (montaje/reparto, zapata)
   estribo?: MuroAdopcionGrupo; // estribos de la zapata
@@ -222,6 +223,14 @@ export interface MuroResult {
   sMax: number; // cm — separación máxima de estribos
   legs: number; // ramas adoptadas (default 2)
   estribo: MuroBarSelection;
+  // Talón (zapata centrada; todo 0 si no hay)
+  talon: number; // m — vuelo bajo el relleno
+  w_talon: number; // kPa — carga mayorada hacia abajo
+  M_u_talon: number; // kN·m/m — tracción arriba, en la cara del tabique
+  Vu_talon: number; // kN/m
+  As_talon_req: number; // cm²/m — total arriba
+  As_talon_estribos: number; // cm²/m — lo que aporta la rama superior del estribo
+  transSup: MuroBarSelection | null; // null = alcanza con los estribos
   // Compresión axial
   axialRatio: number;
   axialOK: boolean;
@@ -339,13 +348,13 @@ function selectStirrups(
 /** Elige Ø y separación (múltiplo de 5 cm) para un As requerido (cm²/m).
  *  Devuelve el Ø menor que cumple y el separado MÁS ECONÓMICO (mayor) que
  *  aún verifica As prov ≥ As req (sep ≤ area·100/As_req, redondeado hacia
- *  abajo a múltiplo de 5, entre 5 y smax). */
-function selectBars(asReq: number, smax: number): MuroBarSelection {
+ *  abajo a múltiplo de 5, entre smin y smax). */
+function selectBars(asReq: number, smax: number, smin = 5): MuroBarSelection {
   for (const diam of DIAMS) {
     const area = aBarCm2(diam); // cm²
     // As prov = area·100/sep ≥ asReq ⇒ sep ≤ area·100/asReq.
     let sep = Math.floor((area * 100) / asReq / 5) * 5;
-    if (sep < 5) sep = 5;
+    if (sep < smin) sep = smin;
     if (sep <= smax && (area * 100) / sep >= asReq - 1e-9) {
       return { diam, sep, asProv: (area * 100) / sep };
     }
@@ -694,6 +703,34 @@ export function soilPressure(
 // ---------------------------------------------------------------------------
 // Diseño principal
 // ---------------------------------------------------------------------------
+
+/** Resultante y momento respecto de la cara del tabique (x = heel) de la
+ *  presión del suelo bajo el talón, 0 ≤ x ≤ heel. x se mide desde el borde del
+ *  lado del suelo; e > 0 corre la resultante hacia la puntera. */
+export function presionTalon(
+  p: ReturnType<typeof soilPressure>,
+  B: number,
+  heel: number,
+): { V: number; M: number } {
+  if (p.vuelca || p.contacto <= 0) return { V: 0, M: 0 };
+  // Tramo apoyado y presión en sus extremos.
+  const haciaPuntera = p.e >= 0;
+  const x0 = haciaPuntera ? B - p.contacto : 0;
+  const s0 = haciaPuntera ? p.smin : p.smax;
+  const s1 = haciaPuntera ? p.smax : p.smin;
+  const hasta = Math.min(heel, x0 + p.contacto);
+  if (hasta <= x0) return { V: 0, M: 0 };
+  const s = (x: number) => s0 + ((s1 - s0) * (x - x0)) / p.contacto;
+  const L = hasta - x0;
+  const [a, b] = [s(x0), s(hasta)];
+  // Trapecio = rectángulo a + triángulo (b − a).
+  return {
+    V: ((a + b) * L) / 2,
+    M:
+      a * L * (heel - (x0 + L / 2)) +
+      (((b - a) * L) / 2) * (heel - (x0 + (2 * L) / 3)),
+  };
+}
 
 export function designMuro(input: MuroInput): MuroResult {
   const st: string[] = [];
@@ -1075,9 +1112,11 @@ export function designMuro(input: MuroInput): MuroResult {
   let q_u_bruta = N_u / B;
   let e0_u = 0;
   let vuelcaU = false;
+  let presU: ReturnType<typeof soilPressure> | null = null;
   if (!conLosa) {
     const pu = soilPressure(Math.max(0, N_u - U_sub), M_uV + M_uE, B);
     e0_u = pu.e;
+    presU = pu;
     if (pu.vuelca) {
       vuelcaU = true;
       q_u_bruta = 0;
@@ -1363,11 +1402,30 @@ export function designMuro(input: MuroInput): MuroResult {
       "Longitudinal superior adoptada insuficiente respecto al mínimo de retracción (0.18%).",
     );
 
+  // ── Talón: el relleno lo empuja hacia abajo y tracciona la cara de arriba ──
+  // Con losa manda el estado provisorio: relleno colocado y losa sin cargar.
+  // La reacción es menor y la presión, uniforme, como en el punto 5.
+  const w_talon =
+    heel > 0
+      ? 1.2 * (W_relleno / heel + gammaC * H_z) + 1.6 * input.q_lindero
+      : 0;
+  const q_talon_prov = (1.2 * (PP_muro + PP_zap + W_relleno)) / B;
+  const subeTalon = (() => {
+    if (heel <= 0) return { V: 0, M: 0 };
+    if (!presU)
+      return { V: q_talon_prov * heel, M: (q_talon_prov * heel * heel) / 2 };
+    const s = presionTalon(presU, B, heel);
+    return { V: s.V + u_sub * heel, M: s.M + (u_sub * heel * heel) / 2 };
+  })();
+  const M_u_talon = Math.max(0, (w_talon * heel * heel) / 2 - subeTalon.M);
+  const Vu_talon = Math.max(0, w_talon * heel - subeTalon.V);
+
   // ── 8b. Estribos de la zapata ──
   st.push("");
   st.push("8b. Estribos de la zapata (corte en la cara del muro)");
   // Corte mayorado en la cara del muro: Vu = q_u · vuelo (kN/m).
   const Vu_zap = q_u * vuelo;
+  const Vu_zap_gov = Math.max(Vu_zap, Vu_talon);
   // φVc de la zapata con la MISMA forma métrica que el corte del tabique
   // (0.75·b·d·√f'c/60, kN/m; b,d en cm; f'c en MPa):
   const phiVc_zap = (PHI_V * b * d_zap_cm * Math.sqrt(fcMPa)) / 60;
@@ -1378,8 +1436,8 @@ export function designMuro(input: MuroInput): MuroResult {
   const avsMin = 0;
   // Av/s requerida por corte (cm²/cm): 0 si Vu ≤ φVc (estribos solo montaje).
   const avsReq =
-    Vu_zap > phiVc_zap + 1e-9
-      ? (Vu_zap - phiVc_zap) / (PHI_V * fyKNcm2 * d_zap_cm)
+    Vu_zap_gov > phiVc_zap + 1e-9
+      ? (Vu_zap_gov - phiVc_zap) / (PHI_V * fyKNcm2 * d_zap_cm)
       : 0;
   const estribo = (() => {
     const adopt = input.adopcion?.estribo;
@@ -1397,6 +1455,10 @@ export function designMuro(input: MuroInput): MuroResult {
   st.push(
     `   Vu_zap = q_u·vuelo = ${f2(q_u)}·${f2(vuelo)} = ${f2(Vu_zap)} kN/m`,
   );
+  if (heel > 0)
+    st.push(
+      `   Vu_talón = ${f2(Vu_talon)} kN/m (ver 8c) → rige ${f2(Vu_zap_gov)} kN/m`,
+    );
   st.push(
     `   φVc_zap = 0.75·b·d·√f'c/60 = 0.75·${b}·${f2(d_zap_cm)}·√${fcMPa}/60 = ${f2(phiVc_zap)} kN/m`,
   );
@@ -1410,6 +1472,77 @@ export function designMuro(input: MuroInput): MuroResult {
     warnings.push(
       "Estribos de zapata adoptados insuficientes (Av/s prov < req o sep > s_max).",
     );
+
+  // ── 8c. Talón ──
+  let As_talon_req = 0;
+  let As_talon_estribos = 0;
+  let transSup: MuroBarSelection | null = null;
+  if (heel > 0) {
+    st.push("");
+    st.push("8c. Talón de la zapata — armadura de la cara de arriba");
+    st.push(
+      `   Hacia abajo: w = 1.2·(relleno ${f2(W_relleno / heel)} + γc·H_zap ${f2(gammaC * H_z)}) + 1.6·q ${f2(input.q_lindero)} = ${f2(w_talon)} kPa`,
+    );
+    st.push(
+      conLosa
+        ? `   Hacia arriba (losa todavía sin cargar): 1.2·(PP_muro + PP_zap + relleno)/B = ${f2(q_talon_prov)} kPa uniforme`
+        : `   Hacia arriba: presión mayorada del suelo${U_sub > 0 ? " + agua" : ""} bajo el talón → V = ${f2(subeTalon.V)} kN/m · M = ${f2(subeTalon.M)} kN·m/m`,
+    );
+    st.push(
+      `   En la cara del tabique: M_u = w·t²/2 − M_suelo = ${f2((w_talon * heel * heel) / 2)} − ${f2(subeTalon.M)} = ${f2(M_u_talon)} kN·m/m · Vu = ${f2(Vu_talon)} kN/m (t = ${f2(heel)} m)`,
+    );
+    const mnT =
+      (M_u_talon * 100) / (PHI_B * 0.85 * fcKNcm2 * b * d_zap_cm * d_zap_cm);
+    if (mnT > 0.32)
+      errors.push(
+        "Sección insuficiente en el talón de la zapata: aumentá H_zap (o fc).",
+      );
+    const AsCal = (omegaFromMn(mnT) * 0.85 * fcKNcm2 * b * d_zap_cm) / fyKNcm2;
+    As_talon_req = Math.max(
+      AsCal,
+      Math.min(As_trans_min_flex, (4 / 3) * AsCal),
+    );
+    // La rama superior del estribo cuenta solo si ancla dentro del talón.
+    const ldhE = Math.max(
+      ((0.24 * fyMPa) / Math.sqrt(fcMPa)) * (estribo.diam / 10),
+      0.8 * estribo.diam,
+      15,
+    );
+    if (heel * 100 - recZapCm >= ldhE && estribo.sep > 0)
+      As_talon_estribos = (aBarCm2(estribo.diam) * 100) / estribo.sep;
+    const resto = As_talon_req - As_talon_estribos;
+    st.push(
+      `   As_cal = ${f2(AsCal)} cm²/m → As_req = máx(As_cal, mín(As_mín, 4/3·As_cal)) = ${f2(As_talon_req)} cm²/m · rama superior de los estribos = ${f2(As_talon_estribos)} cm²/m`,
+    );
+    const adopt = input.adopcion?.transSup;
+    if (resto > 1e-6 || adopt) {
+      const falta = Math.max(0, resto);
+      transSup = adoptSelection(
+        falta > 0
+          ? selectBars(falta, smaxTrans, 10) // van intercaladas con los estribos
+          : { diam: 0, sep: 0, asProv: 0 },
+        falta,
+        adopt,
+      );
+      st.push(
+        `   Transversal superior: faltan ${f2(falta)} cm²/m → Ø${transSup.diam} c/ ${transSup.sep} cm → As_prov = ${f2(transSup.asProv)} cm²/m ${transSup.ok ? "✓" : "✗"}`,
+      );
+      if (!transSup.ok)
+        warnings.push(
+          "Armadura superior del talón de la zapata insuficiente respecto a As requerido.",
+        );
+    } else
+      st.push("   Alcanza con los estribos: no hace falta agregar barras ✓");
+    const sobreTalon = (q?: number, x?: number) =>
+      (q ?? 0) > 0 && (x ?? 0) < heel;
+    if (
+      D_vec < H &&
+      (sobreTalon(Q_vec, input.x_Q_vec) || sobreTalon(P_vec, input.x_P_vec))
+    )
+      warnings.push(
+        "La carga del vecino cae sobre el talón de la zapata: su peso no está incluido en la verificación del talón.",
+      );
+  }
 
   // ── 9. Compresión axial ──
   st.push("");
@@ -1475,6 +1608,21 @@ export function designMuro(input: MuroInput): MuroResult {
       ok: sigmaOK,
     },
   ];
+  if (heel > 0) {
+    const As = As_talon_estribos + (transSup?.asProv ?? 0);
+    const cap = phiB_Mn(
+      (As * fyKNcm2) / (0.85 * fcKNcm2 * b * d_zap_cm),
+      fcKNcm2,
+      b,
+      d_zap_cm,
+    );
+    verifications.push({
+      label: "Flexión talón (cara de arriba)",
+      value: `M_u = ${f2(M_u_talon)} kN·m/m`,
+      ratio: M_u_talon / Math.max(1e-9, cap),
+      ok: M_u_talon <= cap + 1e-6,
+    });
+  }
   if (!conLosa) {
     verifications.push(
       {
@@ -1591,6 +1739,13 @@ export function designMuro(input: MuroInput): MuroResult {
     sMax: sMaxEstribo,
     legs: estribo.legs ?? 2,
     estribo,
+    talon: heel,
+    w_talon,
+    M_u_talon,
+    Vu_talon,
+    As_talon_req,
+    As_talon_estribos,
+    transSup,
     axialRatio,
     axialOK,
     verifications,
@@ -1701,6 +1856,13 @@ function emptyResult(
     sMax: 0,
     legs: 2,
     estribo: { ...zero() },
+    talon: 0,
+    w_talon: 0,
+    M_u_talon: 0,
+    Vu_talon: 0,
+    As_talon_req: 0,
+    As_talon_estribos: 0,
+    transSup: null,
     axialRatio: 0,
     axialOK: true,
     verifications: [],

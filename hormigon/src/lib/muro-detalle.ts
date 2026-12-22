@@ -63,6 +63,8 @@ export interface MuroDetalleInput {
   /** Espesor de la losa que apoya en la cabeza (0 = no hay). */
   losa: number;
   trans: Malla & { uso: number };
+  /** Transversales de arriba, por el talón; null si no hacen falta. */
+  transSup: (Malla & { uso: number }) | null;
   longInf: Malla;
   longSup: Malla | null;
   estribo: (Malla & { ramas: number }) | null;
@@ -102,6 +104,7 @@ export interface DetalleMuro {
   horiz: Record<Cara, { pos: number; niveles: number[] }>;
   fajas: { pos: number; niveles: number[]; z: number; cant: number }[];
   trans: { pos: number; ganchos: [boolean, boolean]; gancho: number };
+  transSup: DetalleMuro["trans"] | null;
   longInf: { pos: number; xs: number[]; z: number };
   longSup: { pos: number; xs: number[]; z: number } | null;
   estribo: { pos: number } | null;
@@ -144,40 +147,55 @@ export function detallarMuro(p: MuroDetalleInput): DetalleMuro {
   const disponible: [number, number] = p.borde
     ? [e - recZ, B - e - recZ]
     : [xm - recZ, xm - recZ];
-  const favorable = p.trans.sep >= 3 * p.trans.diam && recZ >= p.trans.diam;
-  const usoT = Math.min(p.trans.uso, 1);
-  const ld = Math.max(
-    ldTraccion(p.trans.diam, fc, fy, false, favorable) * usoT,
-    300,
-  );
-  const ganchos = disponible.map((q) => q < ld) as [boolean, boolean];
-  const nG = ganchos.filter(Boolean).length;
-  const bT = nG ? ganchoExterior(p.trans.diam) : 0;
-  if (nG) {
-    const corto = Math.min(...disponible.filter((_, i) => ganchos[i]));
-    const pide = ldh(p.trans.diam, usoT);
-    if (corto < pide)
-      avisos.push(
-        `Zapata: las transversales Ø${p.trans.diam} no anclan ni con gancho. Necesitan ${cm(ceilTo(pide, 10))} cm y hay ${cm(Math.max(corto, 0))} cm. Usá barras más finas.`,
-      );
-    if (bT > Hz - 2 * recZ)
-      avisos.push(
-        `Zapata: el gancho de Ø${p.trans.diam} mide ${cm(bT)} cm y no entra en la altura de ${cm(Hz)} cm.`,
-      );
-  }
   const aT = floorTo(B - 2 * recZ, 10);
   const nLargo = (sep: number, r: number) => repartir(r, largo - r, sep).length;
-  const trans = agregar(
-    p.trans.diam,
-    nG === 2 ? "U" : nG === 1 ? "L" : "recta",
-    aT,
-    bT,
-    nLargo(p.trans.sep, recZ),
-    largoDoblada(aT, bT, nG, p.trans.diam),
-    0,
-    "Zapata: transversales",
-    { haciaArriba: true, ganchoIzq: ganchos[0], ganchoDer: ganchos[1] },
-  );
+  /** Transversales de lado a lado, con gancho donde no anclan rectas. */
+  const transversal = (
+    q: Malla & { uso: number },
+    disp: [number, number],
+    arriba: boolean,
+  ): DetalleMuro["trans"] => {
+    const nombre = arriba ? "transversales superiores" : "transversales";
+    const favorable = q.sep >= 3 * q.diam && recZ >= q.diam;
+    const uso = Math.min(q.uso, 1);
+    // Barra "superior": más de 30 cm de hormigón fresco por debajo.
+    const superior = arriba && Hz - recZ - q.diam > 300;
+    const ld = Math.max(
+      ldTraccion(q.diam, fc, fy, superior, favorable) * uso,
+      300,
+    );
+    const ganchos = disp.map((v) => v < ld) as [boolean, boolean];
+    const nG = ganchos.filter(Boolean).length;
+    const bT = nG ? ganchoExterior(q.diam) : 0;
+    if (nG) {
+      const corto = Math.min(...disp.filter((_, i) => ganchos[i]));
+      const pide = ldh(q.diam, uso);
+      if (corto < pide)
+        avisos.push(
+          `Zapata: las ${nombre} Ø${q.diam} no anclan ni con gancho. Necesitan ${cm(ceilTo(pide, 10))} cm y hay ${cm(Math.max(corto, 0))} cm. Usá barras más finas.`,
+        );
+      if (bT > Hz - 2 * recZ)
+        avisos.push(
+          `Zapata: el gancho de Ø${q.diam} mide ${cm(bT)} cm y no entra en la altura de ${cm(Hz)} cm.`,
+        );
+    }
+    const { pos } = agregar(
+      q.diam,
+      nG === 2 ? "U" : nG === 1 ? "L" : "recta",
+      aT,
+      bT,
+      nLargo(q.sep, recZ),
+      largoDoblada(aT, bT, nG, q.diam),
+      0,
+      `Zapata: ${nombre}`,
+      { haciaArriba: !arriba, ganchoIzq: ganchos[0], ganchoDer: ganchos[1] },
+    );
+    return { pos, ganchos, gancho: bT };
+  };
+  const trans = transversal(p.trans, disponible, false);
+  // La de arriba tira en la cara del tabique del lado del talón.
+  const transSup =
+    p.transSup && transversal(p.transSup, [xm - recZ, B - xm - recZ], true);
 
   /** Barras a lo largo del muro: corridas o cortadas por batache. */
   const corridas = (
@@ -223,7 +241,7 @@ export function detallarMuro(p: MuroDetalleInput): DetalleMuro {
         "Zapata: longitudinales superiores",
       ),
       xs,
-      z: Hz - recZ - deZ - p.longSup.diam / 2,
+      z: Hz - recZ - Math.max(deZ, p.transSup?.diam ?? 0) - p.longSup.diam / 2,
     };
   }
   let estribo: DetalleMuro["estribo"] = null;
@@ -394,7 +412,8 @@ export function detallarMuro(p: MuroDetalleInput): DetalleMuro {
     vert,
     horiz,
     fajas,
-    trans: { pos: trans.pos, ganchos, gancho: bT },
+    trans,
+    transSup,
     longInf,
     longSup,
     estribo: estribo && { pos: estribo.pos },
@@ -419,24 +438,6 @@ export function datosMuro(
   });
   const conLosa = i.con_losa !== false;
   const borde = i.tipo_zapata === "excentrica";
-  const previos: string[] = [];
-  // El relleno sobre el talón tracciona la cara de arriba de la zapata y el
-  // cálculo no lo verifica: se compara con las ramas superiores del estribo.
-  const talon = borde ? 0 : (i.B_zap - i.e_muro) / 2;
-  if (talon > 0) {
-    const w =
-      1.2 * (r.W_relleno / talon + 25 * i.H_zap) +
-      1.6 * i.q_lindero -
-      Math.max(0, r.sigma_min);
-    const Mu = (Math.max(0, w) * talon * talon) / 2; // kN·m/m
-    const As = (Mu * 100) / (0.9 * 0.9 * r.d_zap_cm * i.fy * 0.1);
-    const hay =
-      ((Math.PI * (r.estribo.diam / 10) ** 2) / 4 / r.estribo.sep) * 100;
-    if (As > hay)
-      previos.push(
-        `Talón de la zapata: el relleno tracciona la cara de arriba y pide unos ${num(As, 1)} cm²/m; los estribos dan ${num(hay, 1)} cm²/m. El cálculo no lo verifica: reforzá los estribos o agregá transversales arriba.`,
-      );
-  }
   const pie = conLosa ? r.M_u_nudo > 0 : true;
   return {
     submuracion: false,
@@ -460,6 +461,12 @@ export function datosMuro(
       uso: r.As_trans_req / Math.max(r.trans.asProv, 1e-6),
     },
     longInf: m(r.longInf),
+    transSup: r.transSup && {
+      ...m(r.transSup),
+      uso:
+        r.As_talon_req /
+        Math.max(r.As_talon_estribos + r.transSup.asProv, 1e-6),
+    },
     longSup: m(r.longSup),
     estribo: { ...m(r.estribo), ramas: r.estribo.legs ?? 2 },
     fajas: [],
@@ -467,7 +474,7 @@ export function datosMuro(
     placa: 0,
     losas: [],
     juntas: [],
-    previos,
+    previos: [],
   };
 }
 
@@ -512,6 +519,7 @@ export function datosSubmuracion(
       ...m(dis.zapata.barras),
       uso: dis.zapata.AsReq / Math.max(dis.zapata.barras.asProv, 1e-6),
     },
+    transSup: null,
     longInf: { diam: 10, sep: 200 },
     longSup: null,
     estribo: null,
@@ -693,6 +701,17 @@ export function dibujarMuroCorte(
   if (det.trans.ganchos[1]) pts.push([fin, zT + det.trans.gancho / 10]);
   if (p.estribo) d.rect("estribos", recZ, recZ, B - 2 * recZ, Hz - 2 * recZ);
   d.poli("armadura", pts);
+  if (p.transSup && det.transSup) {
+    const z = Hz - recZ - p.transSup.diam / 20;
+    const { ganchos, gancho } = det.transSup;
+    const sup: Punto[] = [
+      [recZ, z],
+      [fin, z],
+    ];
+    if (ganchos[0]) sup.unshift([recZ, z - gancho / 10]);
+    if (ganchos[1]) sup.push([fin, z - gancho / 10]);
+    d.poli("armadura", sup);
+  }
   for (const q of [det.longInf, det.longSup])
     for (const x of q?.xs ?? [])
       punto(
@@ -703,6 +722,12 @@ export function dibujarMuroCorte(
   const pie: Etiqueta[] = [];
   const alPie = (s: string, pos: number, a: Punto) =>
     pie.push({ y: Hz - t * (1.2 + 2.2 * pie.length), s, pos, a });
+  if (p.transSup && det.transSup)
+    alPie(
+      `Transv. sup. Ø${p.transSup.diam} c/${cm(p.transSup.sep)}`,
+      det.transSup.pos,
+      [fin - t, Hz - recZ - p.transSup.diam / 20],
+    );
   if (det.longSup)
     alPie(
       `Long. sup. Ø${p.longSup!.diam} c/${cm(p.longSup!.sep)}`,

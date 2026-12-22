@@ -547,6 +547,7 @@ export function computoMuroFromSave(save: SavedBeam): Computo | null {
     horizInt: bar(r.horizInt ?? r.horiz),
     horizExt: bar(r.horizExt ?? r.horiz),
     trans: bar(r.trans),
+    transSup: r.transSup,
     longInf: bar(r.longInf ?? r.long),
     longSup: bar(r.longSup),
     estribo: bar(r.estribo),

@@ -553,6 +553,7 @@ export interface MuroAdopcion {
   horizInt?: MuroAdopcionGrupo;
   horizExt?: MuroAdopcionGrupo;
   trans?: MuroAdopcionGrupo;
+  transSup?: MuroAdopcionGrupo;
   longInf?: MuroAdopcionGrupo;
   longSup?: MuroAdopcionGrupo;
   estribo?: MuroAdopcionGrupo;
