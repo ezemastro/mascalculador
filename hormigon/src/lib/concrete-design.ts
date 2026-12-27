@@ -244,8 +244,8 @@ export function designConcreteDetailed(input: ConcreteInput): ConcreteResult {
     KaMin = 1.4 / (0.85 * fc);
     st.push(`K_a min = 1.4/(0.85·f'_c) = ${KaMin.toFixed(4)}`);
   } else {
-    KaMin = 1 / (3.4 * fc);
-    st.push(`K_a min = 1/(3.4·f'_c) = ${KaMin.toFixed(4)}`);
+    KaMin = 1 / (3.4 * Math.sqrt(fc));
+    st.push(`K_a min = 1/(3.4·√f'_c) = ${KaMin.toFixed(4)}`);
   }
 
   const KaMax = 0.375 * beta1;
